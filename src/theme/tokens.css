@@ -1,0 +1,79 @@
+/*
+ * Design tokens. Every colour, surface, radius and shadow in the UI comes
+ * from here, so a new theme is a new block of variables, not new code.
+ * Values are taken from the locked light (mockup 1) and dark (mockup 2) designs.
+ */
+:root {
+  --font-ui: "Inter Variable", "Segoe UI Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", Consolas, monospace;
+
+  --radius-card: 16px;
+  --radius-control: 10px;
+  --radius-pill: 999px;
+  --gap-panel: 20px;
+  --edge: 24px; /* window margin around the panels, where the background effect shows */
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #dfe2f0; /* a touch deeper so the white cursor glow reads */
+  --surface: #ffffff;
+  --surface-sunken: #f0f1f8;
+  --text: #1a1b25;
+  --text-muted: #5b5f73;
+  --border: #e0e2ee;
+  --accent: #4f46e5;
+  --accent-tint: #eef0fb;
+  --accent-text: #3c3fa8;
+  /* One colour for every text selection, in both panes and for the mirrored highlight. */
+  --select-bg: color-mix(in srgb, #4f46e5 30%, transparent);
+  /* Code token colours (checked for contrast on the code background). */
+  --tok-keyword: #7e22ce; --tok-string: #0f766e; --tok-number: #b45309; --tok-comment: #5f647c;
+  --tok-function: #1d4ed8; --tok-type: #0e7490; --tok-attr: #9a3412; --tok-tag: #be123c;
+
+  --on-accent: #ffffff;
+  --success: #16a34a;
+  --surface-glass: color-mix(in srgb, #ffffff 62%, transparent);
+  --shadow-card: 0 1px 2px rgba(30, 32, 60, 0.04), 0 12px 34px rgba(30, 32, 60, 0.055);
+  /* Background animation: grey dots and lines, white glow under the cursor. */
+  --fx-dot: 108, 114, 140;
+  --fx-dot-alpha: 0.85;
+  --fx-glow: 255, 255, 255;
+  --fx-glow-alpha: 1;
+  /* Sumi-e: warm white paper, soft black ink. */
+  --fx-paper: 246, 245, 242;
+  --fx-ink: 28, 28, 36;
+  --fx-ink-alpha: 0.36;
+  --shadow-pop: 0 24px 64px rgba(20, 18, 50, 0.4);
+  --scrim: rgba(22, 20, 48, 0.38);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d0e12;
+  --surface: #15171d;
+  --surface-sunken: #1d1f27;
+  --text: #e8e9ef;
+  --text-muted: #9a9eb0;
+  --border: #23252e;
+  --accent: #a5b4fc;
+  --accent-tint: #22243a;
+  --accent-text: #b9c0ff;
+  --select-bg: color-mix(in srgb, #a5b4fc 32%, transparent);
+  --tok-keyword: #c4a7ff; --tok-string: #7dd3c0; --tok-number: #f5b87a; --tok-comment: #8d93aa;
+  --tok-function: #8db4ff; --tok-type: #67d4e8; --tok-attr: #f0a98b; --tok-tag: #ff8fa8;
+
+  --on-accent: #0d0e12;
+  --success: #4ade80;
+  --surface-glass: color-mix(in srgb, #15171d 68%, transparent);
+  --shadow-card: 0 10px 32px rgba(0, 0, 0, 0.28);
+  --fx-dot: 190, 195, 214;
+  --fx-dot-alpha: 0.7;
+  --fx-glow: 255, 255, 255;
+  --fx-glow-alpha: 0.07;
+  --fx-paper: 13, 14, 18;
+  --fx-ink: 232, 232, 242;
+  --fx-ink-alpha: 0.2;
+  --shadow-pop: 0 24px 64px rgba(0, 0, 0, 0.7);
+  --scrim: rgba(5, 6, 10, 0.55);
+}

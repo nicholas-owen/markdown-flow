@@ -1,0 +1,32 @@
+import React from "react";
+import ReactDOM from "react-dom/client";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/jetbrains-mono";
+import "@fontsource-variable/newsreader";
+import "./theme/tokens.css";
+import "./styles.css";
+import App from "./App";
+
+ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);
+
+// Reveal the (initially hidden) desktop window once React has rendered. A timer, not
+// requestAnimationFrame: frames may not run while the window is still hidden.
+setTimeout(() => {
+  if ("__TAURI_INTERNALS__" in window) {
+    import("@tauri-apps/api/core").then(({ invoke }) => invoke("show_main_window")).catch(() => {});
+  }
+}, 60);
+
+// The browser's own right-click menu (Back, Reload, Inspect...) makes no sense on buttons, tabs
+// and panels. It stays where it helps: text fields, the editors, and any selected text, where
+// it offers Cut, Copy, Paste and spelling suggestions.
+document.addEventListener("contextmenu", (e) => {
+  const t = e.target as HTMLElement | null;
+  if (t?.closest("input, textarea, [contenteditable='true'], .cm-editor, .ProseMirror")) return;
+  if (!(window.getSelection()?.isCollapsed ?? true)) return;
+  e.preventDefault();
+});

@@ -1,0 +1,19 @@
+node_modules
+dist
+src-tauri/target
+src-tauri/gen
+.DS_Store
+*.log
+
+# Never commit signing keys or secrets
+*.key
+*.key.pub.secret
+.env
+.env.*
+
+# Local tooling
+.claude/
+
+# Working notes kept locally, not part of the published project
+TODO.md
+DESIGN.md

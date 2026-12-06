@@ -1,0 +1,386 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTheme } from "./theme/useTheme";
+import { useWorkspace } from "./workspace/useWorkspace";
+import { useFileIndex } from "./workspace/useFileIndex";
+import { extractHeadings } from "./workspace/outline";
+import SourceEditor from "./editor/SourceEditor";
+import VisualEditor from "./editor/VisualEditor";
+import { useScrollSync } from "./editor/scrollSync";
+import Explorer from "./components/Explorer";
+import Outline from "./components/Outline";
+import Properties from "./properties/Properties";
+import Backlinks from "./links/Backlinks";
+import { useUpdater } from "./updates/useUpdater";
+import { buildNoteIndex, resolveLink } from "./links/wikiLinks";
+import { splitFrontMatter } from "./properties/frontMatter";
+import SearchPanel from "./components/SearchPanel";
+import Palette from "./components/Palette";
+import SettingsMenu from "./components/SettingsMenu";
+import AboutPanel from "./components/AboutPanel";
+import FocusMode from "./focus/FocusMode";
+import { countWords } from "./focus/helpers";
+import ParticleField from "./fx/ParticleField";
+import SumiField from "./fx/SumiField";
+import { FX_MODES, useFx } from "./fx/useFx";
+import { DIAGRAM_LAYOUTS, useDiagramLayout } from "./editor/diagramLayout";
+import { Command } from "./commands/registry";
+import { formatKeys, matches } from "./commands/keys";
+import { exportHtml, exportPdf } from "./export/exportDoc";
+
+type ViewMode = "visual" | "split" | "source";
+type SideView = "files" | "search";
+
+const VIEWS: { id: ViewMode; label: string; keys: string }[] = [
+  { id: "visual", label: "Visual", keys: "Mod+1" },
+  { id: "split", label: "Split", keys: "Mod+2" },
+  { id: "source", label: "Source", keys: "Mod+3" },
+];
+
+export default function App() {
+  const { mode, setMode } = useTheme();
+  const fx = useFx();
+  const diagrams = useDiagramLayout();
+  const ws = useWorkspace();
+  const { active, docs } = ws;
+  const index = useFileIndex(ws.folder);
+  const [view, setView] = useState<ViewMode>("split");
+  const [sidebar, setSidebar] = useState(true);
+  const [sideView, setSideView] = useState<SideView>("files");
+  const [filesOpen, setFilesOpen] = useState(true);
+  const [outline, setOutline] = useState(true);
+  // Off until asked for: plenty of notes have no front matter. The choice is remembered.
+  const [backOpen, setBackOpen] = useState(() => { try { return localStorage.getItem("mf-backlinks") === "on"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem("mf-backlinks", backOpen ? "on" : "off"); } catch { /* ignore */ } }, [backOpen]);
+  const [propsOpen, setPropsOpen] = useState(() => { try { return localStorage.getItem("mf-properties") === "on"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem("mf-properties", propsOpen ? "on" : "off"); } catch { /* ignore */ } }, [propsOpen]);
+  const [about, setAbout] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const [palette, setPalette] = useState<string | null>(null); // initial prefix when open
+  const [searchFocus, setSearchFocus] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef(0);
+  const sync = useScrollSync();
+
+  const say = useCallback((msg: string) => {
+    setToast(msg);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 6000);
+  }, []);
+
+  const updater = useUpdater(say);
+
+  const showSearch = useCallback(() => {
+    setSideView("search");
+    setSidebar(true);
+    setSearchFocus((n) => n + 1);
+  }, []);
+  const showFiles = useCallback(() => {
+    setSideView("files");
+    setFilesOpen(true);
+    setSidebar(true);
+  }, []);
+
+  /** Open a file and put the cursor on a line (from a search result). */
+  const openAt = useCallback(async (path: string, line: number) => {
+    await ws.openPath(path);
+    window.setTimeout(() => sync.reveal({ line, index: -1 }), 220);
+  }, [ws, sync]);
+
+  const headings = useMemo(() => extractHeadings(active.text), [active.text]);
+
+  const commands: Command[] = [
+    { id: "file.new", title: "New document", group: "File", keys: "Mod+T", run: () => ws.newDoc() },
+    { id: "file.open", title: "Open file…", group: "File", keys: "Mod+O", run: () => ws.open() },
+    { id: "file.openFolder", title: "Open folder…", group: "File", keys: "Mod+Shift+O", run: () => ws.openFolder() },
+    { id: "file.save", title: "Save", group: "File", keys: "Mod+S", run: () => void ws.save(ws.activeId) },
+    { id: "file.saveAs", title: "Save as…", group: "File", keys: "Mod+Shift+S", run: () => void ws.saveAs(ws.activeId) },
+    { id: "file.close", title: "Close tab", group: "File", keys: "Mod+W", run: () => ws.closeDoc(ws.activeId) },
+    {
+      id: "export.pdf", title: "Export as PDF", group: "Export", keys: "Mod+Shift+E",
+      run: async () => { await exportPdf(active); say("Choose “Save as PDF” in the print dialog."); },
+    },
+    {
+      id: "export.html", title: "Export as HTML", group: "Export",
+      run: async () => { const p = await exportHtml(active); if (p) say(`Exported ${p}`); },
+    },
+    ...VIEWS.map((v): Command => ({ id: `view.${v.id}`, title: `View: ${v.label}`, group: "View", keys: v.keys, run: () => setView(v.id) })),
+    { id: "view.focus", title: "View: Focus mode", group: "View", keys: "Mod+Shift+Enter", run: () => setFocus((f) => !f) },
+    { id: "view.sidebar", title: "Toggle sidebar", group: "View", keys: "Mod+B", run: () => setSidebar((s) => !s) },
+    { id: "view.properties", title: "Toggle properties", group: "View", run: () => { setPropsOpen((o) => !o); setSidebar(true); } },
+    { id: "view.backlinks", title: "Toggle backlinks", group: "View", run: () => { setBackOpen((o) => !o); setSidebar(true); } },
+    { id: "view.outline", title: "Toggle outline", group: "View", run: () => { setOutline((o) => !o); setSidebar(true); } },
+    { id: "nav.quickOpen", title: "Go to file…", group: "Navigate", keys: "Mod+P", run: () => setPalette("") },
+    { id: "nav.heading", title: "Go to heading…", group: "Navigate", run: () => setPalette("#") },
+    { id: "nav.search", title: "Search in folder", group: "Navigate", keys: "Mod+Shift+F", run: showSearch },
+    { id: "nav.files", title: "Show files", group: "Navigate", run: showFiles },
+    { id: "nav.next", title: "Next tab", group: "Navigate", keys: "Mod+Tab", run: () => ws.cycle(1) },
+    { id: "nav.prev", title: "Previous tab", group: "Navigate", keys: "Mod+Shift+Tab", run: () => ws.cycle(-1) },
+    { id: "ui.commands", title: "Show all commands", group: "Navigate", keys: "Mod+Shift+P", run: () => setPalette(">") },
+    { id: "theme.light", title: "Theme: Light", group: "Appearance", run: () => setMode("light") },
+    { id: "theme.dark", title: "Theme: Dark", group: "Appearance", run: () => setMode("dark") },
+    { id: "theme.system", title: "Theme: System", group: "Appearance", run: () => setMode("system") },
+    ...DIAGRAM_LAYOUTS.map((l): Command => ({ id: `diagram.${l.id}`, title: `Diagrams: Layout ${l.label}`, group: "Appearance", run: () => diagrams.setLayout(l.id) })),
+    ...FX_MODES.map((m): Command => ({ id: `bg.${m.id}`, title: `Background: ${m.label}`, group: "Appearance", run: () => fx.setMode(m.id) })),
+    { id: "help.update", title: "Check for updates", group: "Help", run: () => void updater.check(true) },
+    { id: "help.autoUpdate", title: `Updates: automatic check is ${updater.auto ? "on" : "off"} (toggle)`, group: "Help", run: () => { updater.setAuto(!updater.auto); say(`Automatic update checks turned ${updater.auto ? "off" : "on"}.`); } },
+    { id: "help.about", title: "About markdown-flow", group: "Help", run: () => setAbout(true) },
+  ];
+
+  // One keyboard handler for every shortcut, driven by the same list the palette shows.
+  const commandsRef = useRef(commands);
+  commandsRef.current = commands;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      for (const c of commandsRef.current) {
+        if (c.keys && c.enabled !== false && matches(e, c.keys)) {
+          e.preventDefault();
+          void c.run();
+          return;
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // A drag that starts in one editor may not select text in the other: mark which pane owns it.
+  useEffect(() => {
+    const down = (e: MouseEvent) => {
+      const pane = (e.target as Element | null)?.closest?.("[data-pane]")?.getAttribute("data-pane");
+      if (pane) document.documentElement.dataset.selecting = pane;
+    };
+    const up = () => { delete document.documentElement.dataset.selecting; };
+    window.addEventListener("mousedown", down, true);
+    window.addEventListener("mouseup", up, true);
+    window.addEventListener("blur", up);
+    return () => {
+      window.removeEventListener("mousedown", down, true);
+      window.removeEventListener("mouseup", up, true);
+      window.removeEventListener("blur", up);
+    };
+  }, []);
+
+  // Focus mode restyles the whole window (paper colours, serif text) through this attribute.
+  useEffect(() => {
+    if (focus) document.documentElement.dataset.focus = "on";
+    else delete document.documentElement.dataset.focus;
+    return () => { delete document.documentElement.dataset.focus; };
+  }, [focus]);
+  useEffect(() => {
+    if (!focus) return;
+    const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) setFocus(false); };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, [focus]);
+
+  const dirty = ws.isDirty(active);
+  // The visual editor shows the body only; the properties panel owns the front matter block.
+  const fm = useMemo(() => splitFrontMatter(active.text), [active.text]);
+  const fmRaw = useRef("");
+  fmRaw.current = fm.raw;
+  const setBody = useCallback((body: string) => ws.setText(active.id, fmRaw.current + body), [ws, active.id]);
+  const words = countWords(fm.body);
+  const showSource = view !== "visual";
+  const showVisual = view !== "source";
+  const status = dirty ? (ws.autosave && active.path ? "Saving…" : "Unsaved") : "Saved";
+  const message = toast ?? ws.notice;
+  // The folder's notes, plus open ones the file list has not picked up yet (e.g. just saved).
+  const notes = useMemo(() => {
+    const root = ws.folder?.replace(/[\\/]+$/, "");
+    const have = new Set(index.files.map((f) => f.path));
+    const extra = docs
+      .filter((d) => d.path && root && d.path.startsWith(root) && !have.has(d.path))
+      .map((d) => ({ name: d.name, path: d.path as string, isDir: false }));
+    return extra.length ? [...index.files, ...extra] : index.files;
+  }, [index.files, docs, ws.folder]);
+  // A note saved into the folder changes the file list: pick it up now, not at the next window focus.
+  const unseen = notes.length - index.files.length;
+  useEffect(() => { if (unseen > 0) index.refresh(); }, [unseen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const noteIndex = useMemo(() => buildNoteIndex(notes, ws.folder), [notes, ws.folder]);
+  // [[Wiki links]]: resolved against the open folder's notes.
+  const links = useMemo(() => ({
+    exists: (target: string) => resolveLink(target, active.path, noteIndex) !== null,
+    open: (target: string) => {
+      const hit = resolveLink(target, active.path, noteIndex);
+      if (hit) void ws.openPath(hit.path);
+      else say(ws.folder ? `No note called “${target}” in this folder.` : "Open a folder to follow links between notes.");
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [noteIndex, active.path, ws.folder]);
+  const overrides = useMemo(() => new Map(docs.filter((d) => d.path).map((d) => [d.path as string, d.text])), [docs]);
+
+  return (
+    <>
+    <ParticleField mode={fx.mode === "sumi" ? "off" : fx.mode} />
+    <SumiField enabled={fx.mode === "sumi"} />
+    {focus ? (
+      <FocusMode text={fm.body} onExit={() => setFocus(false)}>
+        <VisualEditor key={active.id} value={fm.body} onChange={setBody} registerApi={sync.registerVisual} links={links} />
+      </FocusMode>
+    ) : (
+    <div className="shell">
+      <header className="titlebar">
+        <SettingsMenu theme={mode} onTheme={setMode} fx={fx.mode} onFx={fx.setMode} layout={diagrams.layout} onLayout={diagrams.setLayout} onAbout={() => setAbout(true)} />
+        <div className="tabs" role="tablist" aria-label="Open documents">
+          {docs.map((d) => (
+            <div key={d.id} className={"tab" + (d.id === ws.activeId ? " active" : "")} role="presentation">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={d.id === ws.activeId}
+                className="tab-main"
+                onClick={() => ws.setActiveId(d.id)}
+                title={d.path ?? d.name}
+              >
+                <span className="ellipsis">{d.name}</span>
+                {ws.isDirty(d) && <span className="dirty" aria-label="Unsaved changes" />}
+              </button>
+              <button type="button" className="tab-close" aria-label={`Close ${d.name}`} onClick={() => void ws.closeDoc(d.id)}>×</button>
+            </div>
+          ))}
+          <button type="button" className="tab-new" aria-label="New document" title={`New (${formatKeys("Mod+T")})`} onClick={ws.newDoc}>+</button>
+        </div>
+        <div className="search-wrap">
+          <button type="button" className="search-pill" onClick={() => setPalette("")} aria-label="Search or run a command">
+            <span>Search or run a command</span>
+            <kbd>{formatKeys("Mod+P")}</kbd>
+          </button>
+        </div>
+      </header>
+
+      <div className="toolbar">
+        <button type="button" className="btn" onClick={() => void ws.open()}>Open</button>
+        <button type="button" className="btn" onClick={() => void ws.openFolder()}>Open folder</button>
+        <button type="button" className="btn primary" onClick={() => void ws.save(ws.activeId)}>Save</button>
+        <button type="button" className="btn" onClick={() => setPalette("> Export")} title="Export as PDF or HTML">Export</button>
+        <label className="switch" title="Save changes automatically after a short pause">
+          <input type="checkbox" checked={ws.autosave} onChange={(e) => ws.setAutosave(e.target.checked)} />
+          <span>Autosave</span>
+        </label>
+        <span className="grow" />
+        <button type="button" className="btn" onClick={() => setFocus(true)} title={`Focus mode (${formatKeys("Mod+Shift+Enter")})`}>Focus</button>
+        <div className="seg" role="group" aria-label="View mode">
+          {VIEWS.map((v) => (
+            <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => setView(v.id)} title={formatKeys(v.keys)}>
+              {v.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {(updater.state.phase === "available" || updater.state.phase === "downloading" || updater.state.phase === "checking" || updater.state.phase === "error") && (
+        <div className="banner" role="status">
+          {updater.state.phase === "checking" && <span>Checking for updates…</span>}
+          {updater.state.phase === "available" && (
+            <>
+              <span><strong>markdown-flow {updater.state.version}</strong> is available.</span>
+              <span className="grow" />
+              <button type="button" className="btn" onClick={updater.dismiss}>Later</button>
+              <button type="button" className="btn primary" onClick={() => void updater.install()}>Update and restart</button>
+            </>
+          )}
+          {updater.state.phase === "downloading" && <span>Downloading the update{updater.state.percent !== null ? ` · ${updater.state.percent}%` : "…"} The app restarts when it is done.</span>}
+          {updater.state.phase === "error" && (
+            <>
+              <span>Could not update: {updater.state.message}</span>
+              <span className="grow" />
+              <button type="button" className="btn" onClick={updater.dismiss}>Dismiss</button>
+            </>
+          )}
+        </div>
+      )}
+
+      {active.conflict && (
+        <div className="banner" role="alert">
+          <span><strong>{active.name}</strong> changed on disk while you had unsaved edits.</span>
+          <span className="grow" />
+          <button type="button" className="btn" onClick={() => ws.resolveConflict(active.id, "reload")}>Load disk version</button>
+          <button type="button" className="btn primary" onClick={() => ws.resolveConflict(active.id, "keep")}>Keep mine</button>
+        </div>
+      )}
+
+      <main className="panels">
+        <div className="rail-col">
+        <nav className="card rail" aria-label="Search">
+          <button type="button" className={"rail-btn" + (sidebar && sideView === "search" ? " on" : "")} aria-label="Search" aria-pressed={sidebar && sideView === "search"} title={`Search (${formatKeys("Mod+Shift+F")})`}
+            onClick={() => (sidebar && sideView === "search" ? setSideView("files") : showSearch())}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="M13 13l4 4" /></svg>
+          </button>
+        </nav>
+        <nav className="card rail" aria-label="Panels">
+          <button type="button" className={"rail-btn" + (sidebar && filesOpen && sideView === "files" ? " on" : "")} aria-label="Files" aria-pressed={sidebar && filesOpen && sideView === "files"} title="Files"
+            onClick={() => (sidebar && sideView === "search" ? showFiles() : (setFilesOpen((o) => !o), setSidebar(true)))}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.5h6l4 4v11H5z" /><path d="M11 2.5v4h4" /></svg>
+          </button>
+          <button type="button" className={"rail-btn" + (outline ? " on" : "")} aria-label="Outline" aria-pressed={outline} title="Outline" onClick={() => { setOutline((o) => !o); setSidebar(true); }}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h10M3 15h12" /></svg>
+          </button>
+          <button type="button" className={"rail-btn" + (propsOpen ? " on" : "")} aria-label="Properties" aria-pressed={propsOpen} title="Properties (front matter)" onClick={() => { setPropsOpen((o) => !o); setSidebar(true); }}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h2M8 5.5h9M3 10h2M8 10h9M3 14.5h2M8 14.5h9" /></svg>
+          </button>
+          <button type="button" className={"rail-btn" + (backOpen ? " on" : "")} aria-label="Backlinks" aria-pressed={backOpen} title="Backlinks" onClick={() => { setBackOpen((o) => !o); setSidebar(true); }}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5.5H6a3.5 3.5 0 000 7h2M12 5.5h2a3.5 3.5 0 010 7h-2M7 9h6" /></svg>
+          </button>
+        </nav>
+        </div>
+
+        {sidebar && (sideView === "search" || filesOpen || outline || propsOpen || backOpen) && (
+          <aside className="card side">
+            {sideView === "files" ? (!filesOpen ? null : (
+              <Explorer
+                folder={ws.folder}
+                activePath={active.path}
+                onOpenFile={(p) => void ws.openPath(p)}
+                onOpenFolder={() => void ws.openFolder()}
+              />
+            )) : (
+              <SearchPanel folder={ws.folder} files={index.files} overrides={overrides} onOpen={(p, l) => void openAt(p, l)} focusToken={searchFocus} />
+            )}
+            {propsOpen && <Properties text={active.text} onChange={(t) => ws.setText(active.id, t)} />}
+            {backOpen && <Backlinks folder={ws.folder} files={notes} idx={noteIndex} activePath={active.path} overrides={overrides} onOpen={(p, l) => void openAt(p, l)} />}
+            {outline && <Outline text={active.text} onSelect={(h) => sync.reveal(h)} />}
+          </aside>
+        )}
+
+        {showSource && (
+          <section className="card pane" data-pane="source" aria-label="Markdown source">
+            <SourceEditor key={active.id} value={active.text} onChange={(t) => ws.setText(active.id, t)} registerApi={sync.registerSource} />
+          </section>
+        )}
+        {showVisual && (
+          <section className="card pane visual" data-pane="visual" aria-label="Visual editor">
+            <VisualEditor key={active.id} value={fm.body} onChange={setBody} registerApi={sync.registerVisual} links={links} />
+          </section>
+        )}
+      </main>
+
+      <footer className="status">
+        <span className={dirty ? "dot unsaved" : "dot"} aria-hidden="true" />
+        <span>{status}</span>
+        <span>{words} words</span>
+        {ws.dirtyCount > 1 && <span>{ws.dirtyCount} documents unsaved</span>}
+        {message && <span className="notice" role="status">{message}</span>}
+        <span className="grow" />
+        <span>UTF-8</span>
+        <span>Markdown</span>
+      </footer>
+    </div>
+    )}
+    {about && <AboutPanel updater={updater} onClose={() => setAbout(false)} />}
+    {palette !== null && (
+      <Palette
+        initial={palette}
+        commands={commands}
+        docs={docs.map((d) => ({ id: d.id, name: d.name, path: d.path }))}
+        files={index.files}
+        folder={ws.folder}
+        headings={headings}
+        onClose={() => setPalette(null)}
+        onOpenFile={(p) => void ws.openPath(p)}
+        onSelectDoc={ws.setActiveId}
+        onHeading={(h) => sync.reveal(h)}
+      />
+    )}
+    </>
+  );
+}

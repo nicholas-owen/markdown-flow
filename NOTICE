@@ -1,0 +1,62 @@
+markdown-flow
+Copyright (C) 2026 Nicholas Owen
+
+The source code of markdown-flow is licensed under the GNU Affero General Public
+License, version 3 only (AGPL-3.0-only). The full text is in the LICENSE file.
+
+You are free to use, study, change and share this software under that licence,
+including running a modified version as a network service, provided that you
+make the complete corresponding source of your version available under the same
+licence and keep this copyright notice and the LICENSE file with it.
+
+
+BRAND EXCLUSION
+---------------
+
+The AGPL-3.0 licence applies to the code. It does NOT grant any right to use
+the project's name, logo or other brand identity. These are reserved by the
+author:
+
+  - the name "markdown-flow" (in any capitalisation or spelling), and names
+    confusingly similar to it;
+  - the 流 character mark and the application icon;
+  - the About-dialog artwork, and the visual identity of the official
+    releases (their name, icon and wording).
+
+If you distribute a modified or rebuilt version of this software, whether as a
+download, a package, a container image or a hosted service, you must:
+
+  1. Give it a clearly different name, and replace the name, logo and icons
+     (including the installer name, the window title and the About dialog).
+  2. Not present it as the official markdown-flow, or as made, endorsed or
+     supported by the original author.
+  3. Keep the copyright and licence notices of the original (this NOTICE and
+     LICENSE), and say plainly that your version is based on markdown-flow
+     by Nicholas Owen.
+  4. Publish the source of your version under AGPL-3.0, as the licence requires.
+
+You may still refer to the original project by name where that is simply true
+and not misleading, for example "based on markdown-flow", "a fork of
+markdown-flow", or a link to the official repository.
+
+Unofficial builds of the unmodified source must be labelled as unofficial and
+must not use the official release channels, update feed or signing identity.
+
+This notice describes the author's intent in plain language. It is not legal
+advice, and nothing in it limits the rights the AGPL-3.0 gives you in the code.
+
+
+THIRD-PARTY SOFTWARE
+--------------------
+
+markdown-flow includes open-source components under their own licences (MIT,
+Apache-2.0, ISC and the SIL Open Font Licence, among others). They are credited
+in the About dialog, and each remains under its own licence.
+
+
+YOUR DOCUMENTS
+--------------
+
+The AGPL covers markdown-flow's own code only. The notes and documents you
+write, and anything you export from them (HTML or PDF), belong to you and are
+not covered by this licence.
