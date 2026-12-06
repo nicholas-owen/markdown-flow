@@ -391,8 +391,8 @@ export default function App() {
 
       <footer className="status">
         {gh.signedIn && (() => {
-          // The file in front decides; with a local or untitled tab, fall back to the open folder.
-          const here = (active.path ? parseGithubPath(active.path) : null) ?? (ws.folder ? parseGithubPath(ws.folder) : null);
+          // Only the file in front decides: a local or untitled tab shows the dull icon, even if the open folder is a repo.
+          const here = active.path ? parseGithubPath(active.path) : null;
           const who = gh.login ? `Signed in as ${gh.login}` : "Signed in to GitHub";
           const label = here ? `${who} · viewing ${here.owner}/${here.repo} (${here.ref})${active.path && parseGithubPath(active.path) ? ` · ${parseGithubPath(active.path)?.path}` : ""}` : `${who} · working on local files`;
           return (
