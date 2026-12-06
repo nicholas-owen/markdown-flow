@@ -49,6 +49,19 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+      # Fail fast, with a clear message, if the signing secret is missing or empty.
+      - name: Check signing secret
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          echo "TAURI_SIGNING_PRIVATE_KEY length: ${#KEY} characters (a real key is a few hundred)"
+          if [ -z "$KEY" ]; then
+            echo "::error::The repository secret TAURI_SIGNING_PRIVATE_KEY is missing or empty. Add it under Settings > Secrets and variables > Actions > Repository secrets."
+            exit 1
+          fi
+
       # Release build (a version tag): installers plus signed update files, attached to a draft
       # release. The installers themselves are unsigned: no OS code-signing certificates are used
       # (the README explains why). The update files are signed with the key in the repository secrets.
