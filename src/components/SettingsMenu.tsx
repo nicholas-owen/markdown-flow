@@ -1,51 +1,47 @@
 import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { ThemeMode } from "../theme/useTheme";
 import { FX_MODES, FxMode } from "../fx/useFx";
-import { DIAGRAM_LAYOUTS, DiagramLayout } from "../editor/diagramLayout";
+import { formatKeys } from "../commands/keys";
+import GithubIcon from "./GithubIcon";
 
-const THEMES: { id: ThemeMode; label: string; hint: string }[] = [
-  { id: "light", label: "Light", hint: "Always light" },
-  { id: "dark", label: "Dark", hint: "Always dark" },
-  { id: "system", label: "System", hint: "Follow Windows" },
+const THEMES: { id: ThemeMode; label: string }[] = [
+  { id: "light", label: "Light" },
+  { id: "dark", label: "Dark" },
+  { id: "system", label: "System" },
 ];
-
-type Group = "theme" | "background" | "diagrams";
 
 interface Props {
   theme: ThemeMode;
   onTheme: (m: ThemeMode) => void;
   fx: FxMode;
   onFx: (m: FxMode) => void;
-  layout: DiagramLayout;
-  onLayout: (l: DiagramLayout) => void;
+  onSettings: () => void;
   onAbout: () => void;
 }
 
-interface Option { id: string; label: string; hint: string }
-
-const labelOf = <T extends { id: string; label: string }>(list: T[], id: string) =>
-  list.find((x) => x.id === id)?.label ?? "";
-
-/** Move focus up or down among the items of one menu. */
-function moveFocus(menu: HTMLElement, dir: 1 | -1) {
-  const items = Array.from(menu.querySelectorAll<HTMLElement>(':scope > [role^="menuitem"], :scope > .menu-group > [role^="menuitem"]'));
-  if (!items.length) return;
-  const i = items.indexOf(document.activeElement as HTMLElement);
-  items[(i + dir + items.length) % items.length].focus();
+/** Arrow keys move through a group of radio buttons, selecting as they go. */
+function radioKeys(e: KeyboardEvent<HTMLElement>) {
+  const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
+  if (!keys.includes(e.key)) return;
+  const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+  const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  if (i < 0) return;
+  e.preventDefault();
+  const next = buttons[(i + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1) + buttons.length) % buttons.length];
+  next.focus();
+  next.click();
 }
 
 /**
- * The purple M logo. It opens a settings menu with parent menus (Theme, Background, Diagram
- * layout), each of which opens a submenu of options.
+ * The purple M logo. It opens a short menu: theme and background as one-click controls,
+ * then Settings and About. Anything that is set once and left alone lives in Settings.
  */
-export default function SettingsMenu({ theme, onTheme, fx, onFx, layout, onLayout, onAbout }: Props) {
+export default function SettingsMenu({ theme, onTheme, fx, onFx, onSettings, onAbout }: Props) {
   const [open, setOpen] = useState(false);
-  const [group, setGroup] = useState<Group | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const logo = useRef<HTMLButtonElement>(null);
-  const parents = useRef<Record<Group, HTMLButtonElement | null>>({ theme: null, background: null, diagrams: null });
 
-  const close = () => { setOpen(false); setGroup(null); };
+  const close = () => setOpen(false);
 
   useEffect(() => {
     if (!open) return;
@@ -56,91 +52,20 @@ export default function SettingsMenu({ theme, onTheme, fx, onFx, layout, onLayou
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
 
-  // Put focus on the first item when the menu opens.
+  // Put focus on the current theme when the menu opens.
   useEffect(() => {
-    if (open) parents.current.theme?.focus();
+    if (open) root.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
   }, [open]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLElement;
-    const menu = target.closest<HTMLElement>('[role="menu"]');
     if (e.key === "Escape") {
       e.preventDefault();
-      if (group) {
-        // Close just the submenu and return to its parent row.
-        const g = group;
-        setGroup(null);
-        parents.current[g]?.focus();
-      } else {
-        close();
-        logo.current?.focus();
-      }
-    } else if (e.key === "ArrowDown" && menu) { e.preventDefault(); moveFocus(menu, 1); }
-    else if (e.key === "ArrowUp" && menu) { e.preventDefault(); moveFocus(menu, -1); }
-    else if (e.key === "ArrowRight" && target.getAttribute("aria-haspopup")) {
-      e.preventDefault();
-      const g = (target.dataset.group as Group) ?? null;
-      setGroup(g);
-      requestAnimationFrame(() => {
-        root.current?.querySelector<HTMLElement>(`[data-sub="${g}"] [aria-checked="true"], [data-sub="${g}"] [role^="menuitem"]`)?.focus();
-      });
-    } else if (e.key === "ArrowLeft" && group) {
-      e.preventDefault();
-      const g = group;
-      setGroup(null);
-      parents.current[g]?.focus();
+      close();
+      logo.current?.focus();
     }
   };
 
-  const options: Record<Group, { list: Option[]; value: string; set: (id: string) => void }> = {
-    theme: { list: THEMES, value: theme, set: (id) => onTheme(id as ThemeMode) },
-    background: { list: FX_MODES, value: fx, set: (id) => onFx(id as FxMode) },
-    diagrams: { list: DIAGRAM_LAYOUTS, value: layout, set: (id) => onLayout(id as DiagramLayout) },
-  };
-
-  const parentRow = (g: Group, title: string) => {
-    const o = options[g];
-    return (
-      <div className="menu-group">
-        <button
-          ref={(el) => { parents.current[g] = el; }}
-          type="button"
-          role="menuitem"
-          aria-haspopup="menu"
-          aria-expanded={group === g}
-          data-group={g}
-          className={"menu-item" + (group === g ? " open" : "")}
-          onMouseEnter={() => setGroup(g)}
-          onClick={() => setGroup(group === g ? null : g)}
-        >
-          <span className="menu-text">
-            <span>{title}</span>
-          </span>
-          <span className="menu-value">{labelOf(o.list, o.value)}<span className="chev" aria-hidden="true">›</span></span>
-        </button>
-        {group === g && (
-          <div className="menu submenu" role="menu" aria-label={title} data-sub={g}>
-            {o.list.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="menuitemradio"
-                aria-checked={o.value === t.id}
-                className="menu-item"
-                onClick={() => o.set(t.id)}
-              >
-                <span className="menu-text">
-                  <span>{t.label}</span>
-                  <span className="muted small">{t.hint}</span>
-                </span>
-                <span className="check" aria-hidden="true">{o.value === t.id ? "✓" : ""}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  };
+  const go = (fn: () => void) => () => { close(); fn(); };
 
   return (
     <div className="settings" ref={root} onKeyDown={onKeyDown}>
@@ -148,27 +73,61 @@ export default function SettingsMenu({ theme, onTheme, fx, onFx, layout, onLayou
         ref={logo}
         type="button"
         className="mark"
-        aria-label="Settings"
-        aria-haspopup="menu"
+        aria-label="Menu"
+        aria-haspopup="true"
         aria-expanded={open}
-        title="Settings"
+        title="Menu"
         onClick={() => (open ? close() : setOpen(true))}
       >
         M
       </button>
       {open && (
-        <div className="menu" role="menu" aria-label="Settings">
-          {parentRow("theme", "Theme")}
-          {parentRow("background", "Background")}
-          {parentRow("diagrams", "Diagram layout")}
-          <button
-            type="button"
-            role="menuitem"
-            className="menu-item"
-            onMouseEnter={() => setGroup(null)}
-            onClick={() => { close(); onAbout(); }}
-          >
-            <span className="menu-text"><span>About</span></span>
+        <div className="menu menu-main" role="group" aria-label="Menu">
+          <p className="label menu-label" id="menu-theme">Theme</p>
+          <div className="menu-seg" role="radiogroup" aria-labelledby="menu-theme" onKeyDown={radioKeys}>
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="radio"
+                aria-checked={theme === t.id}
+                tabIndex={theme === t.id ? 0 : -1}
+                onClick={() => onTheme(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <p className="label menu-label" id="menu-bg">Background</p>
+          <div className="menu-chips" role="radiogroup" aria-labelledby="menu-bg" onKeyDown={radioKeys}>
+            {FX_MODES.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                role="radio"
+                aria-checked={fx === m.id}
+                tabIndex={fx === m.id ? 0 : -1}
+                title={m.hint}
+                onClick={() => onFx(m.id)}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="menu-sep" role="separator" />
+          {/* A reminder for the planned GitHub sign-in; it does nothing yet. */}
+          <button type="button" className="menu-item" disabled title="GitHub sign-in is planned, not built yet">
+            <span className="menu-github"><GithubIcon />GitHub</span>
+            <span className="menu-keys">Coming soon</span>
+          </button>
+          <button type="button" className="menu-item" onClick={go(onSettings)}>
+            <span>Settings…</span>
+            <span className="menu-keys">{formatKeys("Mod+,")}</span>
+          </button>
+          <button type="button" className="menu-item" onClick={go(onAbout)}>
+            <span>About</span>
           </button>
         </div>
       )}

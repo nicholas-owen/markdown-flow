@@ -2,6 +2,8 @@ import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import { APP, AUTHOR, CREDITS, LINKS } from "../about/info";
 import { openExternal } from "../workspace/fs";
 import AboutArt from "../about/AboutArt";
+import LogoMark from "../about/LogoMark";
+import GithubIcon from "./GithubIcon";
 import { isTauri } from "../workspace/fs";
 import type { useUpdater } from "../updates/useUpdater";
 
@@ -9,13 +11,6 @@ interface Props {
   onClose: () => void;
   updater: ReturnType<typeof useUpdater>;
 }
-
-/** The GitHub mark, from Tabler Icons (MIT). Drawn in the text colour. */
-const GithubIcon = () => (
-  <svg className="link-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" />
-  </svg>
-);
 
 const Link = ({ url, children }: { url: string; children: React.ReactNode }) => (
   <a
@@ -74,7 +69,7 @@ export default function AboutPanel({ onClose, updater }: Props) {
 
         <div className="about-center">
           <header className="about-head">
-            <h2 id="about-title">{APP.name}</h2>
+            <h2 id="about-title" className="about-title"><LogoMark />{APP.name}</h2>
             <p className="about-version muted">
               Version {APP.version}
               {isTauri() && " · "}
@@ -128,10 +123,10 @@ export default function AboutPanel({ onClose, updater }: Props) {
                 role="switch"
                 aria-checked={updater.auto}
                 aria-labelledby="auto-update-label"
-                className="switch"
+                className="toggle"
                 onClick={() => updater.setAuto(!updater.auto)}
               >
-                <span className="switch-knob" />
+                <span className="toggle-knob" />
               </button>
             </section>
           )}

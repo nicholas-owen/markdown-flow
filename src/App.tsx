@@ -16,6 +16,7 @@ import { splitFrontMatter } from "./properties/frontMatter";
 import SearchPanel from "./components/SearchPanel";
 import Palette from "./components/Palette";
 import SettingsMenu from "./components/SettingsMenu";
+import SettingsDialog, { SettingsSection } from "./components/SettingsDialog";
 import AboutPanel from "./components/AboutPanel";
 import FocusMode from "./focus/FocusMode";
 import { countWords } from "./focus/helpers";
@@ -54,6 +55,7 @@ export default function App() {
   const [propsOpen, setPropsOpen] = useState(() => { try { return localStorage.getItem("mf-properties") === "on"; } catch { return false; } });
   useEffect(() => { try { localStorage.setItem("mf-properties", propsOpen ? "on" : "off"); } catch { /* ignore */ } }, [propsOpen]);
   const [about, setAbout] = useState(false);
+  const [settings, setSettings] = useState<SettingsSection | null>(null);
   const [focus, setFocus] = useState(false);
   const [palette, setPalette] = useState<string | null>(null); // initial prefix when open
   const [searchFocus, setSearchFocus] = useState(0);
@@ -121,6 +123,8 @@ export default function App() {
     { id: "theme.system", title: "Theme: System", group: "Appearance", run: () => setMode("system") },
     ...DIAGRAM_LAYOUTS.map((l): Command => ({ id: `diagram.${l.id}`, title: `Diagrams: Layout ${l.label}`, group: "Appearance", run: () => diagrams.setLayout(l.id) })),
     ...FX_MODES.map((m): Command => ({ id: `bg.${m.id}`, title: `Background: ${m.label}`, group: "Appearance", run: () => fx.setMode(m.id) })),
+    { id: "settings.open", title: "Settings…", group: "Help", keys: "Mod+,", run: () => setSettings((s) => s ?? "editor") },
+    { id: "help.keys", title: "Keyboard shortcuts", group: "Help", run: () => setSettings("shortcuts") },
     { id: "help.update", title: "Check for updates", group: "Help", run: () => void updater.check(true) },
     { id: "help.autoUpdate", title: `Updates: automatic check is ${updater.auto ? "on" : "off"} (toggle)`, group: "Help", run: () => { updater.setAuto(!updater.auto); say(`Automatic update checks turned ${updater.auto ? "off" : "on"}.`); } },
     { id: "help.about", title: "About markdown-flow", group: "Help", run: () => setAbout(true) },
@@ -220,7 +224,7 @@ export default function App() {
     ) : (
     <div className="shell">
       <header className="titlebar">
-        <SettingsMenu theme={mode} onTheme={setMode} fx={fx.mode} onFx={fx.setMode} layout={diagrams.layout} onLayout={diagrams.setLayout} onAbout={() => setAbout(true)} />
+        <SettingsMenu theme={mode} onTheme={setMode} fx={fx.mode} onFx={fx.setMode} onSettings={() => setSettings("editor")} onAbout={() => setAbout(true)} />
         <div className="tabs" role="tablist" aria-label="Open documents">
           {docs.map((d) => (
             <div key={d.id} className={"tab" + (d.id === ws.activeId ? " active" : "")} role="presentation">
@@ -253,8 +257,17 @@ export default function App() {
         <button type="button" className="btn" onClick={() => void ws.openFolder()}>Open folder</button>
         <button type="button" className="btn primary" onClick={() => void ws.save(ws.activeId)}>Save</button>
         <button type="button" className="btn" onClick={() => setPalette("> Export")} title="Export as PDF or HTML">Export</button>
-        <label className="switch" title="Save changes automatically after a short pause">
-          <input type="checkbox" checked={ws.autosave} onChange={(e) => ws.setAutosave(e.target.checked)} />
+        <label className="autosave-toggle" title="Save changes automatically after a short pause">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={ws.autosave}
+            aria-label="Autosave"
+            className="toggle"
+            onClick={() => ws.setAutosave(!ws.autosave)}
+          >
+            <span className="toggle-knob" />
+          </button>
           <span>Autosave</span>
         </label>
         <span className="grow" />
@@ -365,6 +378,19 @@ export default function App() {
         <span>Markdown</span>
       </footer>
     </div>
+    )}
+    {settings && (
+      <SettingsDialog
+        section={settings}
+        onSection={setSettings}
+        onClose={() => setSettings(null)}
+        autosave={ws.autosave}
+        onAutosave={ws.setAutosave}
+        layout={diagrams.layout}
+        onLayout={diagrams.setLayout}
+        updater={updater}
+        shortcuts={commands.filter((c) => c.keys).map((c) => ({ id: c.id, title: c.title, group: c.group, keys: c.keys as string }))}
+      />
     )}
     {about && <AboutPanel updater={updater} onClose={() => setAbout(false)} />}
     {palette !== null && (

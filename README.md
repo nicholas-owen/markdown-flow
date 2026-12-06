@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.png" alt="markdown-flow, visual Markdown editor" width="520">
+</p>
+
 # markdown-flow
 
 A fast, local-first visual Markdown editor for Windows, macOS and Linux. Write in a clean visual editor, in plain Markdown, or both side by side. Your notes stay ordinary `.md` files on your own disk.
@@ -80,6 +84,6 @@ A local `npm run tauri build` also signs the update files, so it needs `TAURI_SI
 
 markdown-flow is free software under the [GNU Affero General Public Licence v3](LICENSE) (AGPL-3.0-only). You may use, change and share it; if you distribute a modified version or run one as a network service, you must publish its source under the same licence.
 
-The licence covers the code, not the brand. The name "markdown-flow", the 流 mark and the icon are reserved: a fork or rebuild must use its own name and logo and must not present itself as the official app. See [NOTICE](NOTICE) for the exact terms.
+The licence covers the code, not the brand. The name "markdown-flow", the logo, the 流 mark and the icon are reserved: a fork or rebuild must use its own name and logo and must not present itself as the official app. See [NOTICE](NOTICE) for the exact terms.
 
 Your documents, and anything you export from them, belong to you and are not covered by this licence.
