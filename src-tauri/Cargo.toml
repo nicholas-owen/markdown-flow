@@ -1,6 +1,6 @@
 [package]
 name = "markdown-flow"
-version = "0.1.1"
+version = "0.1.2"
 description = "Fast, local-first visual Markdown editor"
 license = "AGPL-3.0-only"
 authors = ["Nicholas Owen"]
@@ -22,6 +22,11 @@ tauri-plugin-persisted-scope = "2"
 tauri-plugin-opener = "2"
 # Used by the code Tauri generates from tauri.conf.json (the updater settings need it).
 serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+
+# GitHub sign-in and API calls (src/github.rs). The token lives in the OS credential store.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "vendored"] }
 
 # Desktop only: checking for and installing new versions, and restarting afterwards.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

@@ -5,6 +5,7 @@ import "@fontsource-variable/jetbrains-mono";
 import "@fontsource-variable/newsreader";
 import "./theme/tokens.css";
 import "./styles.css";
+import "./github/backend"; // lets github:// paths open like local files
 import App from "./App";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

@@ -1,3 +1,5 @@
+mod github;
+
 use tauri::Manager;
 use tauri_plugin_fs::FsExt;
 
@@ -39,7 +41,15 @@ pub fn run() {
         .plugin(tauri_plugin_persisted_scope::init())
         // Opens web links in the default browser.
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![launch_files, show_main_window])
+        .invoke_handler(tauri::generate_handler![
+            launch_files,
+            show_main_window,
+            github::github_device_start,
+            github::github_device_poll,
+            github::github_status,
+            github::github_sign_out,
+            github::github_api_get
+        ])
         .setup(|app| {
             // In-app updates: the updater checks GitHub releases (see tauri.conf.json); the process
             // plugin restarts the app once an update is installed.

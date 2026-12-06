@@ -5,10 +5,13 @@ import { formatKeys } from "../commands/keys";
 import type { Heading } from "../workspace/outline";
 import { relativePath } from "../workspace/useFileIndex";
 import type { TreeEntry } from "../workspace/tree";
+import { baseName } from "../workspace/fs";
+import { parseGithubPath } from "../workspace/backends";
+import type { RepoInfo } from "../github/repos";
 
 interface Row {
   key: string;
-  kind: "file" | "tab" | "command" | "heading";
+  kind: "file" | "tab" | "command" | "heading" | "repo";
   title: string;
   sub?: string;
   keys?: string;
@@ -25,10 +28,13 @@ interface Props {
   commands: Command[];
   docs: { id: string; name: string; path: string | null }[];
   files: TreeEntry[];
+  /** Repositories on GitHub the signed-in user can open (empty if not signed in). */
+  repos: RepoInfo[];
   folder: string | null;
   headings: Heading[];
   onClose: () => void;
   onOpenFile: (path: string) => void;
+  onOpenRepo: (repo: RepoInfo) => void;
   onSelectDoc: (id: string) => void;
   onHeading: (h: Heading) => void;
 }
@@ -37,6 +43,7 @@ const ICONS: Record<Row["kind"], string> = {
   file: "M5 2.5h6l4 4v11H5zM11 2.5v4h4",
   tab: "M5 2.5h6l4 4v11H5zM8 11h4M8 14h4",
   command: "M4 6l4 4-4 4M10 15h6",
+  repo: "M4 4.5A1.5 1.5 0 015.5 3H16v12H5.5A1.5 1.5 0 004 16.5zM4 16.5A1.5 1.5 0 005.5 18H16",
   heading: "M7 3L5 17M13 3l-2 14M3.5 7.5h13M3 12.5h13",
 };
 
@@ -56,7 +63,7 @@ const Highlight = ({ text, indexes }: { text: string; indexes: number[] }) => {
 };
 
 /** Frosted command palette: files by default, ">" for commands, "#" for headings. */
-export default function Palette({ initial, commands, docs, files, folder, headings, onClose, onOpenFile, onSelectDoc, onHeading }: Props) {
+export default function Palette({ initial, commands, docs, files, repos, folder, headings, onClose, onOpenFile, onOpenRepo, onSelectDoc, onHeading }: Props) {
   const [query, setQuery] = useState(initial);
   const [sel, setSel] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -101,23 +108,38 @@ export default function Palette({ initial, commands, docs, files, folder, headin
       key: f.path, kind: "file", title: relativePath(folder, f.path), indexes, run: () => onOpenFile(f.path),
     });
     const others = files.filter((f) => !openPaths.has(f.path));
+    // Say which folder or repository the files belong to.
+    const here = folder ? parseGithubPath(folder) : null;
+    const filesLabel = here ? `Files · ${here.owner}/${here.repo} (${here.ref})` : folder ? `Files · ${baseName(folder)}` : "Files";
+    const current = here ? `${here.owner}/${here.repo}`.toLowerCase() : null;
+    const repoRow = (r: RepoInfo, indexes: number[] = []): Row => ({
+      key: `repo:${r.full_name}`, kind: "repo", title: r.full_name, indexes,
+      sub: [r.full_name.toLowerCase() === current ? "Open now" : "", r.private ? "Private" : ""].filter(Boolean).join(" · ") || undefined,
+      run: () => onOpenRepo(r),
+    });
 
     if (!q) {
       const s: Section[] = [{ label: "Open documents", rows: tabRows(docs) }];
-      if (others.length) s.push({ label: "Files", rows: others.slice(0, 30).map((f) => fileRow(f)) });
+      if (others.length) s.push({ label: filesLabel, rows: others.slice(0, 30).map((f) => fileRow(f)) });
       else if (!folder) s.push({ label: "Files", rows: [] });
+      if (repos.length) s.push({ label: "GitHub repositories", rows: repos.slice(0, 50).map((r) => repoRow(r)) });
       return s;
     }
-    type Item = { tab?: (typeof docs)[number]; file?: TreeEntry; text: string };
+    type Item = { tab?: (typeof docs)[number]; file?: TreeEntry; repo?: RepoInfo; text: string };
     const items: Item[] = [
       ...docs.map((d) => ({ tab: d, text: d.name })),
       ...others.map((f) => ({ file: f, text: relativePath(folder, f.path) })),
+      ...repos.map((r) => ({ repo: r, text: r.full_name })),
     ];
     const ranked = rank(items, q, (i) => i.text);
     return [{
-      rows: ranked.map((r) => (r.item.tab ? tabRows([r.item.tab], new Map([[r.item.tab.id, r.match.indexes]]))[0] : fileRow(r.item.file!, r.match.indexes))),
+      rows: ranked.map((r) => (
+        r.item.tab ? tabRows([r.item.tab], new Map([[r.item.tab.id, r.match.indexes]]))[0]
+        : r.item.repo ? repoRow(r.item.repo, r.match.indexes)
+        : fileRow(r.item.file!, r.match.indexes)
+      )),
     }];
-  }, [query, mode, commands, docs, files, folder, headings, onHeading, onOpenFile, onSelectDoc]);
+  }, [query, mode, commands, docs, files, repos, folder, headings, onHeading, onOpenFile, onOpenRepo, onSelectDoc]);
 
   const rows = sections.flatMap((s) => s.rows);
   useEffect(() => setSel(0), [query]);
@@ -137,7 +159,7 @@ export default function Palette({ initial, commands, docs, files, folder, headin
     else if (e.key === "Enter") { e.preventDefault(); choose(sel); }
   };
 
-  const placeholder = mode === "commands" ? "Run a command…" : mode === "headings" ? "Go to heading…" : "Open a file…  (> commands, # headings)";
+  const placeholder = mode === "commands" ? "Run a command…" : mode === "headings" ? "Go to heading…" : "Open a file or repository…  (> commands, # headings)";
   let n = -1;
 
   return (

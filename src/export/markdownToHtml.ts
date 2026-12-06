@@ -23,6 +23,26 @@ export interface HtmlOptions {
   footer?: { fileName: string; date: Date };
 }
 
+/** Copies a code block's language onto its <pre>, so the page can show it as a small label. */
+function labelCodeLanguage() {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (tree: any) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const walk = (n: any) => {
+      if (n.type === "element" && n.tagName === "pre") {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const code = n.children?.find((c: any) => c.type === "element" && c.tagName === "code");
+        const classes: string[] = (code?.properties?.className ?? []).map(String);
+        const lang = classes.find((c) => c.startsWith("language-"))?.slice("language-".length);
+        // Mermaid blocks become diagrams, and are matched by their plain <pre> below.
+        if (lang && lang !== "mermaid") n.properties = { ...n.properties, dataLanguage: lang };
+      }
+      n.children?.forEach(walk);
+    };
+    walk(tree);
+  };
+}
+
 const unescapeHtml = (s: string) =>
   s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&");
 
@@ -40,6 +60,7 @@ export async function markdownToHtml(md: string, opts: HtmlOptions = {}): Promis
     .use(rehypeKatex, { output: "mathml" as const, throwOnError: false } as never)
     // Colour code by its fence language; mermaid is drawn as a diagram, so leave it alone.
     .use(rehypeHighlight, { languages, detect: false, ignoreMissing: true, plainText: ["mermaid"] })
+    .use(labelCodeLanguage)
     .use(rehypeStringify)
     .process(stripFrontMatter(md));
   let html = String(file);
@@ -69,6 +90,8 @@ const STYLE = `
   code { font: .9em ui-monospace, "Cascadia Code", Consolas, monospace; background: #eef0fb; color: #3c3fa8; padding: .15em .4em; border-radius: 6px; }
   pre { background: #f3f4f8; padding: 14px 16px; border-radius: 10px; overflow: auto; }
   pre code { background: none; color: inherit; padding: 0; }
+  pre[data-language] { position: relative; }
+  pre[data-language]::after { content: attr(data-language); position: absolute; top: 6px; right: 12px; font: 600 11px/1 ui-monospace, "Cascadia Code", Consolas, monospace; letter-spacing: .03em; color: #3c3fa8; }
   .hljs-keyword, .hljs-selector-tag, .hljs-doctag { color: #7e22ce; }
   .hljs-string, .hljs-regexp, .hljs-addition { color: #0f766e; }
   .hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet { color: #b45309; }

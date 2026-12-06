@@ -15,6 +15,7 @@ interface Props {
   onTheme: (m: ThemeMode) => void;
   fx: FxMode;
   onFx: (m: FxMode) => void;
+  onGithub: () => void;
   onSettings: () => void;
   onAbout: () => void;
 }
@@ -36,7 +37,7 @@ function radioKeys(e: KeyboardEvent<HTMLElement>) {
  * The purple M logo. It opens a short menu: theme and background as one-click controls,
  * then Settings and About. Anything that is set once and left alone lives in Settings.
  */
-export default function SettingsMenu({ theme, onTheme, fx, onFx, onSettings, onAbout }: Props) {
+export default function SettingsMenu({ theme, onTheme, fx, onFx, onGithub, onSettings, onAbout }: Props) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const logo = useRef<HTMLButtonElement>(null);
@@ -117,10 +118,8 @@ export default function SettingsMenu({ theme, onTheme, fx, onFx, onSettings, onA
           </div>
 
           <div className="menu-sep" role="separator" />
-          {/* A reminder for the planned GitHub sign-in; it does nothing yet. */}
-          <button type="button" className="menu-item" disabled title="GitHub sign-in is planned, not built yet">
+          <button type="button" className="menu-item" onClick={go(onGithub)}>
             <span className="menu-github"><GithubIcon />GitHub</span>
-            <span className="menu-keys">Coming soon</span>
           </button>
           <button type="button" className="menu-item" onClick={go(onSettings)}>
             <span>Settings…</span>

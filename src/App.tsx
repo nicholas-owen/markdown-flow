@@ -16,6 +16,14 @@ import { splitFrontMatter } from "./properties/frontMatter";
 import SearchPanel from "./components/SearchPanel";
 import Palette from "./components/Palette";
 import SettingsMenu from "./components/SettingsMenu";
+import { formatGithubPath, isRemotePath, schemeOf } from "./workspace/backends";
+import { forgetRepo } from "./github/backend";
+import { useRepos } from "./github/useRepos";
+import { useGithubStatus } from "./github/useGithubStatus";
+import { parseGithubPath } from "./workspace/backends";
+import GithubIcon from "./components/GithubIcon";
+import ConfirmHost from "./components/ConfirmHost";
+import GithubDialog from "./components/GithubDialog";
 import SettingsDialog, { SettingsSection } from "./components/SettingsDialog";
 import AboutPanel from "./components/AboutPanel";
 import FocusMode from "./focus/FocusMode";
@@ -43,6 +51,7 @@ export default function App() {
   const diagrams = useDiagramLayout();
   const ws = useWorkspace();
   const { active, docs } = ws;
+  const remoteActive = !!active.path && isRemotePath(active.path);
   const index = useFileIndex(ws.folder);
   const [view, setView] = useState<ViewMode>("split");
   const [sidebar, setSidebar] = useState(true);
@@ -56,8 +65,13 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem("mf-properties", propsOpen ? "on" : "off"); } catch { /* ignore */ } }, [propsOpen]);
   const [about, setAbout] = useState(false);
   const [settings, setSettings] = useState<SettingsSection | null>(null);
+  const [github, setGithub] = useState(false);
   const [focus, setFocus] = useState(false);
   const [palette, setPalette] = useState<string | null>(null); // initial prefix when open
+  const repos = useRepos(palette !== null);
+  const gh = useGithubStatus();
+  const ghRefresh = gh.refresh;
+  useEffect(() => { if (!github) void ghRefresh(); }, [github, ghRefresh]);
   const [searchFocus, setSearchFocus] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef(0);
@@ -93,6 +107,7 @@ export default function App() {
   const commands: Command[] = [
     { id: "file.new", title: "New document", group: "File", keys: "Mod+T", run: () => ws.newDoc() },
     { id: "file.open", title: "Open file…", group: "File", keys: "Mod+O", run: () => ws.open() },
+    { id: "file.openGithub", title: "Open GitHub repo…", group: "File", run: () => setGithub(true) },
     { id: "file.openFolder", title: "Open folder…", group: "File", keys: "Mod+Shift+O", run: () => ws.openFolder() },
     { id: "file.save", title: "Save", group: "File", keys: "Mod+S", run: () => void ws.save(ws.activeId) },
     { id: "file.saveAs", title: "Save as…", group: "File", keys: "Mod+Shift+S", run: () => void ws.saveAs(ws.activeId) },
@@ -224,7 +239,7 @@ export default function App() {
     ) : (
     <div className="shell">
       <header className="titlebar">
-        <SettingsMenu theme={mode} onTheme={setMode} fx={fx.mode} onFx={fx.setMode} onSettings={() => setSettings("editor")} onAbout={() => setAbout(true)} />
+        <SettingsMenu theme={mode} onTheme={setMode} fx={fx.mode} onFx={fx.setMode} onGithub={() => setGithub(true)} onSettings={() => setSettings("editor")} onAbout={() => setAbout(true)} />
         <div className="tabs" role="tablist" aria-label="Open documents">
           {docs.map((d) => (
             <div key={d.id} className={"tab" + (d.id === ws.activeId ? " active" : "")} role="presentation">
@@ -236,6 +251,7 @@ export default function App() {
                 onClick={() => ws.setActiveId(d.id)}
                 title={d.path ?? d.name}
               >
+                {d.path && schemeOf(d.path) === "github" && <span className="tab-remote" title="On GitHub"><GithubIcon size={14} /></span>}
                 <span className="ellipsis">{d.name}</span>
                 {ws.isDirty(d) && <span className="dirty" aria-label="Unsaved changes" />}
               </button>
@@ -244,33 +260,39 @@ export default function App() {
           ))}
           <button type="button" className="tab-new" aria-label="New document" title={`New (${formatKeys("Mod+T")})`} onClick={ws.newDoc}>+</button>
         </div>
-        <div className="search-wrap">
-          <button type="button" className="search-pill" onClick={() => setPalette("")} aria-label="Search or run a command">
-            <span>Search or run a command</span>
-            <kbd>{formatKeys("Mod+P")}</kbd>
-          </button>
-        </div>
       </header>
 
       <div className="toolbar">
         <button type="button" className="btn" onClick={() => void ws.open()}>Open</button>
         <button type="button" className="btn" onClick={() => void ws.openFolder()}>Open folder</button>
+        {/* Only while browsing a GitHub repository: switch to another repository, branch or file there. */}
+        {ws.folder && isRemotePath(ws.folder) && (
+          <button type="button" className="btn" onClick={() => setGithub(true)}><GithubIcon size={14} /> Open Repo</button>
+        )}
         <button type="button" className="btn primary" onClick={() => void ws.save(ws.activeId)}>Save</button>
         <button type="button" className="btn" onClick={() => setPalette("> Export")} title="Export as PDF or HTML">Export</button>
-        <label className="autosave-toggle" title="Save changes automatically after a short pause">
+        {/* GitHub files are saved by committing, so autosave is off for them until commits are built. */}
+        <label className={"autosave-toggle" + (remoteActive ? " disabled" : "")} title={remoteActive ? "Autosave is not available for GitHub files" : "Save changes automatically after a short pause"}>
           <button
             type="button"
             role="switch"
-            aria-checked={ws.autosave}
+            aria-checked={ws.autosave && !remoteActive}
+            aria-disabled={remoteActive}
             aria-label="Autosave"
             className="toggle"
+            disabled={remoteActive}
             onClick={() => ws.setAutosave(!ws.autosave)}
           >
             <span className="toggle-knob" />
           </button>
           <span>Autosave</span>
         </label>
-        <span className="grow" />
+        <div className="search-wrap">
+          <button type="button" className="search-pill" onClick={() => setPalette("")} aria-label="Search or run a command">
+            <span>Search or run a command</span>
+            <kbd>{formatKeys("Mod+P")}</kbd>
+          </button>
+        </div>
         <button type="button" className="btn" onClick={() => setFocus(true)} title={`Focus mode (${formatKeys("Mod+Shift+Enter")})`}>Focus</button>
         <div className="seg" role="group" aria-label="View mode">
           {VIEWS.map((v) => (
@@ -368,6 +390,18 @@ export default function App() {
       </main>
 
       <footer className="status">
+        {gh.signedIn && (() => {
+          // The file in front decides; with a local or untitled tab, fall back to the open folder.
+          const here = (active.path ? parseGithubPath(active.path) : null) ?? (ws.folder ? parseGithubPath(ws.folder) : null);
+          const who = gh.login ? `Signed in as ${gh.login}` : "Signed in to GitHub";
+          const label = here ? `${who} · viewing ${here.owner}/${here.repo} (${here.ref})${active.path && parseGithubPath(active.path) ? ` · ${parseGithubPath(active.path)?.path}` : ""}` : `${who} · working on local files`;
+          return (
+            <button type="button" className={"gh-status" + (here ? " on" : "")} title={label} aria-label={label} onClick={() => setGithub(true)}>
+              <GithubIcon size={14} />
+              {here && <span>{here.repo} · {here.ref}</span>}
+            </button>
+          );
+        })()}
         <span className={dirty ? "dot unsaved" : "dot"} aria-hidden="true" />
         <span>{status}</span>
         <span>{words} words</span>
@@ -392,6 +426,8 @@ export default function App() {
         shortcuts={commands.filter((c) => c.keys).map((c) => ({ id: c.id, title: c.title, group: c.group, keys: c.keys as string }))}
       />
     )}
+    <ConfirmHost />
+    {github && <GithubDialog onClose={() => setGithub(false)} onOpen={ws.openRemoteFolder} />}
     {about && <AboutPanel updater={updater} onClose={() => setAbout(false)} />}
     {palette !== null && (
       <Palette
@@ -399,10 +435,12 @@ export default function App() {
         commands={commands}
         docs={docs.map((d) => ({ id: d.id, name: d.name, path: d.path }))}
         files={index.files}
+        repos={repos}
         folder={ws.folder}
         headings={headings}
         onClose={() => setPalette(null)}
         onOpenFile={(p) => void ws.openPath(p)}
+        onOpenRepo={(r) => { const [owner, repo] = r.full_name.split("/"); const root = { owner, repo, ref: r.default_branch }; forgetRepo(root); ws.openRemoteFolder(formatGithubPath({ ...root, path: "" })); }}
         onSelectDoc={ws.setActiveId}
         onHeading={(h) => sync.reveal(h)}
       />

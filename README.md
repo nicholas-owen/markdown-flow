@@ -32,6 +32,10 @@ markdown-flow checks the releases page for a newer version a few seconds after i
 
 On Linux only the AppImage updates itself; the `.deb` and `.rpm` packages are updated by downloading the new package. Any version can also be installed by hand over the old one, and your settings and open tabs are kept.
 
+### GitHub repositories (desktop app)
+
+Choose **GitHub** in the M menu, or **Open GitHub Repo** in the toolbar, to sign in and open a repository without cloning it. Sign-in is GitHub's own device login: you approve a short code on github.com, and markdown-flow never sees your password. The sign-in token is kept in your operating system's credential store, and the app can only reach the repositories you install it on. Repositories open **read-only** for now: you can browse, search and read them, and saving a changed file offers to keep a copy on your computer instead. While signed in, the app contacts `api.github.com` to list and read the files you open.
+
 ## A quick tour
 
 - **Open** a file, or **Open folder** to browse a whole folder of notes in the side panel.

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WELCOME } from "./welcome";
 import {
-  baseName, confirmDiscard, downloadWeb, isTauri, launchFiles, pickFilePath, pickFileWeb,
+  baseName, confirmAsk, confirmDiscard, downloadWeb, isTauri, launchFiles, pickFilePath, pickFileWeb,
   pickFolder, pickSavePath, readText, writeText,
 } from "./fs";
+import { isRemotePath } from "./backends";
 import { decideExternal, nextUntitledName } from "./logic";
 
 export interface Doc {
@@ -101,6 +102,9 @@ export function useWorkspace() {
     if (p) setFolderState(p);
   }, []);
 
+  /** Opens a folder that is not on disk, such as a GitHub repository ("github://owner/repo@main"). */
+  const openRemoteFolder = useCallback((path: string) => setFolderState(path), []);
+
   const newDoc = useCallback(() => {
     addDoc(untitled(docsRef.current.map((d) => d.name)), false); // an explicit new tab never replaces the welcome page
   }, [addDoc]);
@@ -113,7 +117,7 @@ export function useWorkspace() {
       patch(id, (cur) => ({ ...cur, savedText: d.text }));
       return true;
     }
-    const path = await pickSavePath(d.path ?? d.name);
+    const path = await pickSavePath(d.path && !isRemotePath(d.path) ? d.path : d.name);
     if (!path) return false;
     await writeText(path, d.text);
     patch(id, (cur) => ({ ...cur, path, name: baseName(path), savedText: d.text, conflict: null }));
@@ -123,20 +127,36 @@ export function useWorkspace() {
   const save = useCallback(async (id: string) => {
     const d = docsRef.current.find((x) => x.id === id);
     if (!d) return false;
+    if (isTauri() && d.path && isRemotePath(d.path)) {
+      // GitHub files cannot be saved back yet: offer a copy on this computer instead.
+      const ok = await confirmAsk(
+        `${d.name} is on GitHub, and this version of markdown-flow can't save changes back to it yet.
+
+Save a copy on this computer instead?`,
+        "Can't save to GitHub",
+        "Save a copy",
+      );
+      return ok ? saveAs(id) : false;
+    }
     if (isTauri() && d.path) {
-      await writeText(d.path, d.text);
+      try {
+        await writeText(d.path, d.text);
+      } catch (e) {
+        flash(e instanceof Error ? e.message : String(e)); // e.g. a read-only GitHub file
+        return false;
+      }
       patch(id, (cur) => ({ ...cur, savedText: d.text, conflict: null }));
       return true;
     }
     return saveAs(id);
-  }, [patch, saveAs]);
+  }, [patch, saveAs, flash]);
 
   const closeDoc = useCallback(async (id: string) => {
     const d = docsRef.current.find((x) => x.id === id);
     if (!d) return;
     if (isDirty(d)) {
       // A saved file is safe to close after saving; anything else needs a decision.
-      if (autosave && d.path && isTauri() && !d.conflict) await save(id);
+      if (autosave && d.path && !isRemotePath(d.path) && isTauri() && !d.conflict) await save(id);
       else if (!(await confirmDiscard(`Discard unsaved changes to ${d.name}?`))) return;
     }
     setDocs((all) => {
@@ -180,7 +200,7 @@ export function useWorkspace() {
     if (!autosave || !isTauri()) return;
     const t = window.setTimeout(async () => {
       for (const d of docsRef.current) {
-        if (!d.path || d.conflict || !isDirty(d)) continue;
+        if (!d.path || isRemotePath(d.path) || d.conflict || !isDirty(d)) continue; // GitHub files save by commit, never automatically
         const text = d.text;
         try {
           await writeText(d.path, text);
@@ -274,7 +294,7 @@ export function useWorkspace() {
 
   return {
     docs, active, activeId, folder, autosave, dirtyCount, notice,
-    setActiveId, setText, open, openPath, openFolder, newDoc, save, saveAs, closeDoc, cycle,
+    setActiveId, setText, open, openPath, openFolder, openRemoteFolder, newDoc, save, saveAs, closeDoc, cycle,
     setAutosave, resolveConflict, isDirty,
   };
 }

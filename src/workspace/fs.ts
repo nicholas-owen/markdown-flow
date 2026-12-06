@@ -1,4 +1,6 @@
 import { TreeEntry, sortEntries, visibleEntry } from "./tree";
+import { backendFor } from "./backends";
+import { requestConfirm } from "../ui/confirmStore";
 
 /** True inside the desktop app; false in a plain browser (dev preview). */
 export const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -6,11 +8,15 @@ export const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS
 export const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
 export async function readText(path: string): Promise<string> {
+  const remote = backendFor(path);
+  if (remote) return remote.readText(path);
   const { readTextFile } = await import("@tauri-apps/plugin-fs");
   return readTextFile(path);
 }
 
 export async function writeText(path: string, text: string): Promise<void> {
+  const remote = backendFor(path);
+  if (remote) return remote.writeText(path, text);
   const { writeTextFile } = await import("@tauri-apps/plugin-fs");
   await writeTextFile(path, text);
 }
@@ -40,6 +46,8 @@ export async function pickFolder(): Promise<string | null> {
 }
 
 export async function listDir(dir: string): Promise<TreeEntry[]> {
+  const remote = backendFor(dir);
+  if (remote) return remote.listDir(dir);
   const { readDir } = await import("@tauri-apps/plugin-fs");
   const { join } = await import("@tauri-apps/api/path");
   const raw = await readDir(dir);
@@ -57,11 +65,12 @@ export async function launchFiles(): Promise<string[]> {
   return invoke<string[]>("launch_files");
 }
 
-export async function confirmDiscard(message: string): Promise<boolean> {
-  if (!isTauri()) return window.confirm(message);
-  const { ask } = await import("@tauri-apps/plugin-dialog");
-  return ask(message, { title: "Unsaved changes", kind: "warning", okLabel: "Discard", cancelLabel: "Cancel" });
-}
+export const confirmDiscard = (message: string): Promise<boolean> =>
+  requestConfirm({ title: "Unsaved changes", message, okLabel: "Discard" });
+
+/** A yes/no question with its own button labels. */
+export const confirmAsk = (message: string, title: string, okLabel: string, cancelLabel = "Cancel"): Promise<boolean> =>
+  requestConfirm({ title, message, okLabel, cancelLabel });
 
 /** Browser-only fallback for opening a file. */
 export function pickFileWeb(): Promise<{ name: string; text: string } | null> {
