@@ -12,6 +12,7 @@ import {
   lineNumbers,
 } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { formatKeymap } from "./sourceFormat";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, ensureSyntaxTree, syntaxHighlighting } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
@@ -117,7 +118,7 @@ export default function SourceEditor({ value, onChange, registerApi }: Props) {
           highlightActiveLineGutter(),
           drawSelection(),
           history(),
-          keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+          keymap.of([...formatKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
           markdown({ base: markdownLanguage, codeLanguages: languages }),
           syntaxHighlighting(highlight),
           EditorView.lineWrapping,

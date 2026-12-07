@@ -158,3 +158,18 @@ describe("searchFiles", () => {
     expect(await run(new Map(), () => true)).toEqual([]);
   });
 });
+
+describe("the literal Control key", () => {
+  const ev = (key: string, m: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }>) => ({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...m });
+  it("is Control on macOS too, so Cmd+Tab is left to the system", () => {
+    expect(matches(ev("Tab", { ctrlKey: true }), "Ctrl+Tab", true)).toBe(true);
+    expect(matches(ev("Tab", { metaKey: true }), "Ctrl+Tab", true)).toBe(false);
+    expect(matches(ev("Tab", { ctrlKey: true }), "Ctrl+Tab", false)).toBe(true);
+    expect(formatKeys("Ctrl+Shift+Tab", true)).toBe("⌃⇧Tab");
+    expect(formatKeys("Ctrl+Tab", false)).toBe("Ctrl+Tab");
+  });
+  it("shows the backslash shortcut", () => {
+    expect(matches(ev("\\", { ctrlKey: true }), "Mod+\\", false)).toBe(true);
+    expect(formatKeys("Mod+\\", false)).toBe("Ctrl+\\");
+  });
+});

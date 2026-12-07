@@ -65,7 +65,9 @@ Every change is written into the diagram's ordinary Mermaid code, so it looks th
 - **Export** to HTML or PDF, from the Export button.
 - **Themes:** light, dark or follow your system, plus optional animated backgrounds. Open them from the purple **M** at the top left.
 
-On macOS, use `Cmd` in place of `Ctrl`.
+`Ctrl+B`, `Ctrl+I` and `Ctrl+E` make text bold, italic or code in both views, and `Ctrl+\` shows or hides the side panel.
+
+On macOS, use `Cmd` in place of `Ctrl` (switching tabs stays `Control+Tab`).
 
 ## Building from source
 

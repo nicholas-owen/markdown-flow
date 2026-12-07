@@ -1,6 +1,7 @@
 /**
  * Keyboard shortcuts are written once, as strings like "Mod+Shift+P". "Mod" is Ctrl on
- * Windows and Linux and Cmd on macOS. The same string drives matching and what is shown.
+ * Windows and Linux and Cmd on macOS; "Ctrl" is the Control key everywhere (macOS keeps
+ * Cmd+Tab for switching apps). The same string drives matching and what is shown.
  */
 export const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -16,11 +17,11 @@ export function matches(e: KeyEvent, spec: string, mac = isMac()): boolean {
   const parts = spec.split("+");
   const key = parts[parts.length - 1].toLowerCase();
   const mods = parts.slice(0, -1);
-  const mod = mac ? e.metaKey : e.ctrlKey;
-  const stray = mac ? e.ctrlKey : e.metaKey; // the other platform's modifier must be up
+  const control = mods.includes("Ctrl") || (!mac && mods.includes("Mod"));
+  const command = mac && mods.includes("Mod");
   return (
-    mod === mods.includes("Mod") &&
-    !stray &&
+    e.ctrlKey === control &&
+    e.metaKey === command && // a modifier that was not asked for must be up
     e.shiftKey === mods.includes("Shift") &&
     e.altKey === mods.includes("Alt") &&
     e.key.toLowerCase() === key
@@ -34,7 +35,7 @@ export function formatKeys(spec: string, mac = isMac()): string {
   const shown = key.length === 1 ? key.toUpperCase() : key;
   const mods = parts.slice(0, -1);
   if (mac) {
-    const sym: Record<string, string> = { Mod: "⌘", Shift: "⇧", Alt: "⌥" };
+    const sym: Record<string, string> = { Mod: "⌘", Ctrl: "⌃", Shift: "⇧", Alt: "⌥" };
     return mods.map((m) => sym[m] ?? m).join("") + shown;
   }
   return [...mods.map((m) => (m === "Mod" ? "Ctrl" : m)), shown].join("+");
