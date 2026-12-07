@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Editor, defaultValueCtx, editorViewCtx, rootCtx } from "@milkdown/kit/core";
 import type { MilkdownPlugin } from "@milkdown/kit/ctx";
 import { commonmark } from "@milkdown/kit/preset/commonmark";
@@ -13,6 +13,7 @@ import { wikiLinks, setWikiLinkHandlers, refreshWikiLinks, type WikiLinkHandlers
 import { trailing } from "@milkdown/kit/plugin/trailing";
 import { detectNeeds } from "./extras";
 import type { PaneApi } from "./scrollSync";
+import FloatingToolbar from "./FloatingToolbar";
 import { findNear, outward, type LineTarget, type SelItem } from "./selectionMirror";
 
 interface Props {
@@ -342,6 +343,11 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const getView = useCallback(
+    () => (editor.current && ready.current ? editor.current.action((ctx) => ctx.get(editorViewCtx)) : null),
+    [],
+  );
+
   // Text changed from outside (source pane typing, file open): reload without echoing back.
   useEffect(() => {
     const e = editor.current;
@@ -352,5 +358,10 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
     baseline.current = e.action(getMarkdown());
   }, [value]);
 
-  return <div className="visual-host" ref={host} />;
+  return (
+    <>
+      <div className="visual-host" ref={host} />
+      <FloatingToolbar getView={getView} />
+    </>
+  );
 }

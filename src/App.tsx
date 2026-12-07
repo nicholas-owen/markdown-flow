@@ -299,11 +299,12 @@ export default function App() {
           >
             <span className="toggle-knob" />
           </button>
-          <span>Autosave</span>
+          <span className="autosave-label">Autosave</span>
         </label>
         <div className="search-wrap">
-          <button type="button" className="search-pill" onClick={() => setPalette("")} aria-label="Search or run a command">
-            <span>Search or run a command</span>
+          <button type="button" className="search-pill" onClick={() => setPalette("")} aria-label="Search or run a command" title="Search or run a command">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="M13 13l4 4" /></svg>
+            <span className="ellipsis">Search or run a command</span>
             <kbd>{formatKeys("Mod+P")}</kbd>
           </button>
         </div>
