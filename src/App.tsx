@@ -34,6 +34,7 @@ import { FX_MODES, useFx } from "./fx/useFx";
 import { DIAGRAM_LAYOUTS, useDiagramLayout } from "./editor/diagramLayout";
 import { Command } from "./commands/registry";
 import { formatKeys, matches } from "./commands/keys";
+import { keyContext, pendingDiagramText, shortcutAllowed } from "./commands/keyContext";
 import { exportHtml, exportPdf } from "./export/exportDoc";
 
 type ViewMode = "visual" | "split" | "source";
@@ -153,7 +154,15 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       for (const c of commandsRef.current) {
         if (c.keys && c.enabled !== false && matches(e, c.keys)) {
-          e.preventDefault();
+          e.preventDefault(); // even when ignored, so the web view's own action does not run
+          if (!shortcutAllowed(c.id, keyContext(e.target))) return;
+          const box = pendingDiagramText(e.target);
+          if (box && (c.id === "file.save" || c.id === "file.saveAs")) {
+            // Apply the half-typed diagram text, give the editor a moment to pass it on, then save.
+            box.blur();
+            window.setTimeout(() => void commandsRef.current.find((x) => x.id === c.id)?.run(), 450);
+            return;
+          }
           void c.run();
           return;
         }
@@ -432,6 +441,7 @@ export default function App() {
     {about && <AboutPanel updater={updater} onClose={() => setAbout(false)} />}
     {palette !== null && (
       <Palette
+        key={palette} // so Ctrl+P and Ctrl+Shift+P switch modes while it is open
         initial={palette}
         commands={commands}
         docs={docs.map((d) => ({ id: d.id, name: d.name, path: d.path }))}
