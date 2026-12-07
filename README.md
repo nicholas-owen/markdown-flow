@@ -10,11 +10,12 @@ A fast, local-first visual Markdown editor for Windows, macOS and Linux. Write i
 
 Get the installer for your system from the [latest release](https://github.com/nicholas-owen/markdown-flow/releases/latest):
 
-| System | Download |
-|---|---|
-| Windows | the `.msi` or `-setup.exe` file |
-| macOS | the `.dmg` file (works on Apple silicon and Intel) |
-| Linux | the `.AppImage` (any distribution), or the `.deb` / `.rpm` package |
+| System  | Download                                                           |
+| ------- | ------------------------------------------------------------------ |
+| Windows | the `.msi` or `-setup.exe` file                                    |
+| macOS   | the `.dmg` file (works on Apple silicon and Intel)                 |
+| Linux, Intel or AMD | the `.AppImage` (`amd64`), or the `.deb` / `.rpm` package (`amd64` / `x86_64`) |
+| Linux, ARM 64-bit | the `.AppImage` (`aarch64`), or the `.deb` / `.rpm` package (`arm64` / `aarch64`) |
 
 ### First run: the app is unsigned
 
@@ -49,7 +50,7 @@ Every change is written into the diagram's ordinary Mermaid code, so it looks th
 ## A quick tour
 
 - **Open** a file, or **Open folder** to browse a whole folder of notes in the side panel.
-- **Visual / Split / Source** (`Ctrl+1`, `Ctrl+2`, `Ctrl+3`): edit visually, side by side with the Markdown, or in plain Markdown. Scrolling and selections follow between the two panes.
+- **Source / Split / Visual** (`Ctrl+1`, `Ctrl+2`, `Ctrl+3`): edit in plain Markdown, side by side, or visually. Scrolling and selections follow between the two panes.
 - **Command palette** (`Ctrl+P`): run any command, jump to a file, or type `#` to jump to a heading.
 - **Search** across every note in the open folder (`Ctrl+Shift+F`).
 - **Panels** on the left: Files, Outline, Properties (the YAML front matter at the top of a note) and Backlinks (notes that link here with `[[Note name]]`).
@@ -65,34 +66,25 @@ On macOS, use `Cmd` in place of `Ctrl`.
 Most people should use the installers above. To build or change the app yourself:
 
 **Prerequisites**
+
 - Node.js 20+ and npm
-- Rust (stable) via https://rustup.rs
+- Rust (stable) via <https://rustup.rs>
 - Windows: Microsoft C++ Build Tools ("Desktop development with C++") and WebView2 (preinstalled on Windows 11)
 - Linux: `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev`, `patchelf`
 
 **Run**
+
 ```powershell
 npm install
 npm run dev          # web UI only, http://localhost:1420
 npm run tauri dev    # full desktop app (needs Rust)
-npm run tauri build  # installers for the current OS
+npm run build:app    # installers for the current OS
 npm test             # unit tests
 ```
+
 On Windows, `npm run desktop` runs the desktop app with Rust build output kept off a synced drive.
 
-**Layout**
-- `src/` React UI. `src/theme/tokens.css` holds all design tokens (light and dark); `useTheme.ts` switches and persists the theme.
-- `src-tauri/` Rust shell and bundler config.
-- `.github/workflows/build.yml` builds the unsigned installers for Windows, macOS and Linux. Pushing a tag such as `v0.1.0` creates a draft release with them attached.
-
-## Releasing (maintainers)
-
-1. Generate the update-signing key once: `npx tauri signer generate -w "$HOME/.tauri/markdown-flow.key"`. Keep the private key and its password somewhere safe and **never commit them**. If the key is lost, installed copies cannot verify new versions and users must reinstall by hand. The public key is already in `src-tauri/tauri.conf.json`.
-2. In the GitHub repository, go to **Settings → Secrets and variables → Actions** and add two repository secrets: `TAURI_SIGNING_PRIVATE_KEY` (the full contents of the key file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (the password you chose).
-3. Set the same new version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`.
-4. Commit, then tag and push: `git tag v0.1.1` and `git push origin v0.1.1`. The workflow builds the installers and the signed update files and creates a **draft** release. Review it and click **Publish release**; installed copies pick it up from the release marked "latest".
-
-A local `npm run tauri build` also signs the update files, so it needs `TAURI_SIGNING_PRIVATE_KEY` (and the password) set in that terminal session. Use `npm run desktop` for everyday development, which does not.
+`npm run build:app` makes installers without the signed in-app update files, which only the official releases have. The app code is in `src/` (React) and `src-tauri/` (the Rust shell). Official installers are built by [GitHub Actions](.github/workflows/build.yml).
 
 ## Licence
 

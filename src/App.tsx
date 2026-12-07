@@ -39,10 +39,11 @@ import { exportHtml, exportPdf } from "./export/exportDoc";
 type ViewMode = "visual" | "split" | "source";
 type SideView = "files" | "search";
 
+// In the order the panes sit on screen: source on the left, visual on the right.
 const VIEWS: { id: ViewMode; label: string; keys: string }[] = [
-  { id: "visual", label: "Visual", keys: "Mod+1" },
+  { id: "source", label: "Source", keys: "Mod+1" },
   { id: "split", label: "Split", keys: "Mod+2" },
-  { id: "source", label: "Source", keys: "Mod+3" },
+  { id: "visual", label: "Visual", keys: "Mod+3" },
 ];
 
 export default function App() {

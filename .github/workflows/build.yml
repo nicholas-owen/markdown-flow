@@ -22,15 +22,18 @@ jobs:
             args: "--target universal-apple-darwin"
           - os: ubuntu-22.04
             args: ""
+          # 64-bit ARM Linux (for example a VM on an Apple silicon Mac), built on an ARM runner.
+          - os: ubuntu-22.04-arm
+            args: ""
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Linux system dependencies
-        if: matrix.os == 'ubuntu-22.04'
+        if: startsWith(matrix.os, 'ubuntu')
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils file
 
       - uses: actions/setup-node@v4
         with:

@@ -79,4 +79,49 @@ describe("external change handling in the workspace", () => {
     await tick(1300);
     expect(disk.files["C:\\notes\\a.md"]).toBe("original");
   });
+
+  // The window is never refocused here: the check has to happen at the moment of saving.
+  const PATH = "C:\\notes\\a.md";
+  const editAfterOutsideChange = async () => {
+    await act(async () => { await ws.openPath(PATH); });
+    disk.files[PATH] = "changed elsewhere";
+    await act(async () => { ws.setText(doc().id, "my edit"); });
+  };
+
+  it("autosave does not overwrite a file that changed on disk", async () => {
+    await editAfterOutsideChange();
+    await tick(1300);
+    expect(disk.files[PATH]).toBe("changed elsewhere");
+    expect(doc().conflict).toEqual({ diskText: "changed elsewhere" });
+    expect(doc().text).toBe("my edit");
+  });
+
+  it("Save does not overwrite it either, until you choose to keep yours", async () => {
+    await act(async () => { ws.setAutosave(false); });
+    await editAfterOutsideChange();
+    let ok = true;
+    await act(async () => { ok = await ws.save(doc().id); });
+    expect(ok).toBe(false);
+    expect(disk.files[PATH]).toBe("changed elsewhere");
+    await act(async () => { ws.resolveConflict(doc().id, "keep"); });
+    await act(async () => { await ws.save(doc().id); });
+    expect(disk.files[PATH]).toBe("my edit");
+  });
+
+  it("closing the tab keeps it open when it cannot be saved safely", async () => {
+    await editAfterOutsideChange();
+    await act(async () => { await ws.closeDoc(doc().id); });
+    expect(disk.files[PATH]).toBe("changed elsewhere");
+    expect(doc()?.text).toBe("my edit");
+  });
+
+  it("autosave still writes when only this app changed the file", async () => {
+    await act(async () => { await ws.openPath(PATH); });
+    await act(async () => { ws.setText(doc().id, "first"); });
+    await tick(1300);
+    await act(async () => { ws.setText(doc().id, "second"); });
+    await tick(1300);
+    expect(disk.files[PATH]).toBe("second");
+    expect(doc().conflict).toBeNull();
+  });
 });

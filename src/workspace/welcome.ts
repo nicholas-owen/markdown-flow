@@ -4,7 +4,7 @@ A **fast**, local-first editor. Your files stay plain Markdown.
 
 ## Try it
 
-- [x] Switch between Visual, Split and Source
+- [x] Switch between Source, Split and Visual
 - [ ] Open a file with Ctrl+O
 - [ ] Press Ctrl+S to save
 
@@ -12,9 +12,9 @@ A **fast**, local-first editor. Your files stay plain Markdown.
 
 | Mode   | Shortcut |
 | ------ | -------- |
-| Visual | Ctrl+1   |
+| Source | Ctrl+1   |
 | Split  | Ctrl+2   |
-| Source | Ctrl+3   |
+| Visual | Ctrl+3   |
 
 \`\`\`ts
 const doc = await flow.open("notes.md");

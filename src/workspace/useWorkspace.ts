@@ -109,6 +109,18 @@ export function useWorkspace() {
     addDoc(untitled(docsRef.current.map((d) => d.name)), false); // an explicit new tab never replaces the welcome page
   }, [addDoc]);
 
+  /**
+   * Looks at the file just before writing it. If something else has changed it since it was
+   * read, shows the "changed on disk" banner instead of letting the save overwrite that work.
+   */
+  const changedOnDisk = useCallback(async (d: Doc) => {
+    let disk: string;
+    try { disk = await readText(d.path!); } catch { return false; } // gone or unreadable: let the write decide
+    if (disk === d.savedText || disk === d.text) return false;
+    patch(d.id, (cur) => ({ ...cur, conflict: { diskText: disk } }));
+    return true;
+  }, [patch]);
+
   const saveAs = useCallback(async (id: string) => {
     const d = docsRef.current.find((x) => x.id === id);
     if (!d) return false;
@@ -139,6 +151,10 @@ Save a copy on this computer instead?`,
       return ok ? saveAs(id) : false;
     }
     if (isTauri() && d.path) {
+      if (await changedOnDisk(d)) {
+        flash(`${d.name} was changed outside the app. Choose which version to keep.`);
+        return false;
+      }
       try {
         await writeText(d.path, d.text);
       } catch (e) {
@@ -149,14 +165,16 @@ Save a copy on this computer instead?`,
       return true;
     }
     return saveAs(id);
-  }, [patch, saveAs, flash]);
+  }, [patch, saveAs, flash, changedOnDisk]);
 
   const closeDoc = useCallback(async (id: string) => {
     const d = docsRef.current.find((x) => x.id === id);
     if (!d) return;
     if (isDirty(d)) {
       // A saved file is safe to close after saving; anything else needs a decision.
-      if (autosave && d.path && !isRemotePath(d.path) && isTauri() && !d.conflict) await save(id);
+      if (autosave && d.path && !isRemotePath(d.path) && isTauri() && !d.conflict) {
+        if (!(await save(id))) return; // not saved: keep the tab, with its edits
+      }
       else if (!(await confirmDiscard(`Discard unsaved changes to ${d.name}?`))) return;
     }
     setDocs((all) => {
@@ -203,6 +221,7 @@ Save a copy on this computer instead?`,
         if (!d.path || isRemotePath(d.path) || d.conflict || !isDirty(d)) continue; // GitHub files save by commit, never automatically
         const text = d.text;
         try {
+          if (await changedOnDisk(d)) continue;
           await writeText(d.path, text);
           // If more was typed while writing, the doc stays dirty and saves again next round.
           patch(d.id, (cur) => ({ ...cur, savedText: text }));
@@ -210,7 +229,7 @@ Save a copy on this computer instead?`,
       }
     }, AUTOSAVE_DELAY);
     return () => window.clearTimeout(t);
-  }, [docs, autosave, patch]);
+  }, [docs, autosave, patch, changedOnDisk]);
 
   // External changes: when the window regains focus, compare every open file with its disk copy.
   const checkExternal = useCallback(async () => {
