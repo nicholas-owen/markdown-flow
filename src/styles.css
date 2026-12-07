@@ -13,6 +13,12 @@ kbd { font-family: var(--font-mono); font-size: 11px; }
 
 .shell { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; }
 .fx-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+/* Over bare background the Blaster ship stands in for the pointer. */
+html.ship-cursor, html.ship-cursor * { cursor: none !important; }
+.shell { transition: opacity 0.3s; }
+/* Play mode: the window fades to a ghost and takes no clicks, so the ship has it all. */
+html[data-play="on"] .shell { opacity: 0.16; pointer-events: none; }
+html[data-play="on"], html[data-play="on"] * { cursor: none !important; }
 
 .titlebar { position: relative; z-index: 20; height: 60px; display: flex; align-items: center; gap: 16px; padding: 0 var(--edge); flex: none; }
 .mark {
@@ -171,7 +177,8 @@ kbd { font-family: var(--font-mono); font-size: 11px; }
 .ext-link:hover { text-decoration: underline; }
 
 /* Sumi-e shows the lettering through the side panels. */
-html[data-fx="sumi"] .rail, html[data-fx="sumi"] .side { background: color-mix(in srgb, var(--surface) 55%, transparent); }
+html[data-fx="sumi"] .rail, html[data-fx="sumi"] .side,
+html[data-fx="blaster"] .rail, html[data-fx="blaster"] .side { background: color-mix(in srgb, var(--surface) 55%, transparent); }
 
 .search-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -433,7 +440,7 @@ html[data-focus="on"] .fx-canvas, html[data-focus="on"] .block-hl { display: non
 .menu-seg button { flex: 1; border: 0; background: none; padding: 5px 0; border-radius: 8px; color: var(--text-muted); font: inherit; font-size: 12.5px; cursor: pointer; }
 .menu-seg button:hover { color: var(--text); }
 .menu-seg button[aria-checked="true"] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
-.menu-chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 0 2px 8px; }
+.menu-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 0 2px 8px; }
 .menu-chips button { border: 0; background: var(--surface-sunken); color: var(--text-muted); padding: 4px 0; border-radius: 999px; font: inherit; font-size: 12px; text-align: center; white-space: nowrap; cursor: pointer; }
 .menu-chips button:hover { color: var(--text); }
 .menu-chips button[aria-checked="true"] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }

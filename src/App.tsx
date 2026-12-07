@@ -30,6 +30,8 @@ import FocusMode from "./focus/FocusMode";
 import { countWords } from "./focus/helpers";
 import ParticleField from "./fx/ParticleField";
 import SumiField from "./fx/SumiField";
+import BlasterField from "./fx/BlasterField";
+import { usePlay } from "./fx/usePlay";
 import { FX_MODES, useFx } from "./fx/useFx";
 import { DIAGRAM_LAYOUTS, useDiagramLayout } from "./editor/diagramLayout";
 import { Command } from "./commands/registry";
@@ -190,6 +192,7 @@ export default function App() {
   }, []);
 
   // Focus mode restyles the whole window (paper colours, serif text) through this attribute.
+  const play = usePlay(!focus);
   useEffect(() => {
     if (focus) document.documentElement.dataset.focus = "on";
     else delete document.documentElement.dataset.focus;
@@ -240,8 +243,9 @@ export default function App() {
 
   return (
     <>
-    <ParticleField mode={fx.mode === "sumi" ? "off" : fx.mode} />
-    <SumiField enabled={fx.mode === "sumi"} />
+    <ParticleField mode={play || fx.mode === "sumi" || fx.mode === "blaster" ? "off" : fx.mode} />
+    <SumiField enabled={fx.mode === "sumi" && !play} />
+    <BlasterField enabled={(play || fx.mode === "blaster") && !focus} />
     {focus ? (
       <FocusMode text={fm.body} onExit={() => setFocus(false)}>
         <VisualEditor key={active.id} value={fm.body} onChange={setBody} registerApi={sync.registerVisual} links={links} />
