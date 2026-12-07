@@ -76,3 +76,27 @@ export async function renderMermaid(code: string, opts: DiagramOptions = {}): Pr
     document.getElementById(`d${id}`)?.remove();
   }
 }
+
+/**
+ * A flowchart's connector ids in the order Mermaid numbers them for `linkStyle`. The same ids
+ * are on the drawn lines (`data-id`), so a clicked line can be traced back to its number.
+ */
+export async function flowchartEdgeIds(code: string): Promise<string[]> {
+  return (await flowchartEdges(code)).map((e) => e.id);
+}
+
+/** The connectors Mermaid reads from the source, in its numbering order. */
+export async function flowchartEdges(code: string): Promise<{ id: string; start: string; end: string }[]> {
+  const mermaid = (await import("mermaid")).default;
+  const diagram = await mermaid.mermaidAPI.getDiagramFromText(stripIconTokens(code));
+  const db = diagram.db as unknown as { getEdges?: () => { id?: string; start?: string; end?: string }[] };
+  return db.getEdges?.().map((e) => ({ id: e.id ?? "", start: e.start ?? "", end: e.end ?? "" })) ?? [];
+}
+
+/** The boxes (subgraphs) Mermaid reads from the source, with the shapes inside each. */
+export async function flowchartGroups(code: string): Promise<{ id: string; nodes: string[] }[]> {
+  const mermaid = (await import("mermaid")).default;
+  const diagram = await mermaid.mermaidAPI.getDiagramFromText(stripIconTokens(code));
+  const db = diagram.db as unknown as { getSubGraphs?: () => { id: string; nodes: string[] }[] };
+  return db.getSubGraphs?.() ?? [];
+}
