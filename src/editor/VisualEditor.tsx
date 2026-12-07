@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Editor, defaultValueCtx, editorViewCtx, rootCtx } from "@milkdown/kit/core";
 import type { MilkdownPlugin } from "@milkdown/kit/ctx";
 import { commonmark } from "@milkdown/kit/preset/commonmark";
 import { gfm } from "@milkdown/kit/preset/gfm";
 import { history } from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
-import { getMarkdown, replaceAll } from "@milkdown/kit/utils";
+import { $prose, getMarkdown, replaceAll } from "@milkdown/kit/utils";
+import { Plugin } from "@milkdown/kit/prose/state";
 import { configureMarkdownStyle } from "./markdownStyle";
 import { focusCurrent } from "./focusPlugin";
 import { codeBlockExit } from "./codeBlockExit";
@@ -14,6 +15,8 @@ import { trailing } from "@milkdown/kit/plugin/trailing";
 import { detectNeeds } from "./extras";
 import type { PaneApi } from "./scrollSync";
 import { findNear, outward, type LineTarget, type SelItem } from "./selectionMirror";
+import FormatBar from "./FormatBar";
+import { activeFormats, applyFormat, type FormatId } from "./formatting";
 
 interface Props {
   value: string;
@@ -21,6 +24,10 @@ interface Props {
   registerApi?: (api: PaneApi | null) => void;
   /** Opens and checks [[wiki links]]. Without it they are just styled text. */
   links?: WikiLinkHandlers;
+  /** Show the formatting buttons above the page. */
+  formatBar?: boolean;
+  /** Receives a function that formats the text at the cursor (for the command palette). */
+  registerFormat?: (apply: ((id: FormatId) => void) | null) => void;
 }
 
 interface Loaded {
@@ -88,7 +95,7 @@ const isDark = () => document.documentElement.dataset.theme === "dark";
  * ```mermaid block, the matching plugin is fetched and the editor is rebuilt around the
  * same text (the cursor and undo history reset once, at that moment).
  */
-export default function VisualEditor({ value, onChange, registerApi, links }: Props) {
+export default function VisualEditor({ value, onChange, registerApi, links, formatBar, registerFormat }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<Editor | null>(null);
   const ready = useRef(false);
@@ -104,6 +111,14 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
   const loading = useRef(false);
   // Bumped to rebuild the editor (after loading an extra, or when the theme changes).
   const [gen, setGen] = useState(0);
+  // Formats on at the cursor, for the toolbar. Kept as a joined string so React only
+  // re-renders when it actually changes, not on every keystroke.
+  const [activeKey, setActiveKey] = useState("");
+  const active = useMemo(() => new Set(activeKey ? (activeKey.split(" ") as FormatId[]) : []), [activeKey]);
+  // Reports every editor state change (typing, cursor moves, stored marks) to the toolbar.
+  const formatWatch = useMemo(() => $prose(() => new Plugin({
+    view: () => ({ update: (view) => setActiveKey([...activeFormats(view.state)].sort().join(" ")) }),
+  })), []);
 
   const load = async (needs: ReturnType<typeof detectNeeds>) => {
     const L = loaded.current;
@@ -145,7 +160,8 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
         .use(codeBlockExit)
         .use(wikiLinks)
         .use(trailing) // always an empty paragraph after a final code block, so there is somewhere to click
-        .use(listener);
+        .use(listener)
+        .use(formatWatch);
       if (L.math) e = e.use(L.math);
       if (L.code) e = e.use(L.code);
       if (L.diagram) e = e.use(L.diagram.plugins);
@@ -166,6 +182,11 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gen]);
+
+  useEffect(() => {
+    registerFormat?.((id) => { if (editor.current && ready.current) applyFormat(editor.current, id); });
+    return () => registerFormat?.(null);
+  }, [registerFormat]);
 
   // Hand the app's link opener to the editor, and redraw links when it changes (new file list).
   useEffect(() => {
@@ -352,5 +373,10 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
     baseline.current = e.action(getMarkdown());
   }, [value]);
 
-  return <div className="visual-host" ref={host} />;
+  return (
+    <>
+      {formatBar && <FormatBar active={active} onFormat={(id) => { if (editor.current && ready.current) applyFormat(editor.current, id); }} />}
+      <div className="visual-host" ref={host} />
+    </>
+  );
 }

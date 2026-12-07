@@ -50,6 +50,7 @@ Every change is written into the diagram's ordinary Mermaid code, so it looks th
 
 - **Open** a file, or **Open folder** to browse a whole folder of notes in the side panel.
 - **Visual / Split / Source** (`Ctrl+1`, `Ctrl+2`, `Ctrl+3`): edit visually, side by side with the Markdown, or in plain Markdown. Scrolling and selections follow between the two panes.
+- **Formatting** in the Visual view: the bar above the page sets headings, bold, italic, strikethrough, code, lists, quotes and code blocks, and the Markdown appears in the source pane as you go. The same commands are in the palette under "Format", and each button's tooltip shows its shortcut (for example `Ctrl+Alt+1` for Heading 1).
 - **Command palette** (`Ctrl+P`): run any command, jump to a file, or type `#` to jump to a heading.
 - **Search** across every note in the open folder (`Ctrl+Shift+F`).
 - **Panels** on the left: Files, Outline, Properties (the YAML front matter at the top of a note) and Backlinks (notes that link here with `[[Note name]]`).

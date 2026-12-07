@@ -35,6 +35,7 @@ import { DIAGRAM_LAYOUTS, useDiagramLayout } from "./editor/diagramLayout";
 import { Command } from "./commands/registry";
 import { formatKeys, matches } from "./commands/keys";
 import { exportHtml, exportPdf } from "./export/exportDoc";
+import { FORMATS, type FormatId } from "./editor/formatting";
 
 type ViewMode = "visual" | "split" | "source";
 type SideView = "files" | "search";
@@ -76,6 +77,9 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef(0);
   const sync = useScrollSync();
+  // Formats the text at the cursor in the visual editor (set while one is on screen).
+  const formatRef = useRef<((id: FormatId) => void) | null>(null);
+  const registerFormat = useCallback((apply: ((id: FormatId) => void) | null) => { formatRef.current = apply; }, []);
 
   const say = useCallback((msg: string) => {
     setToast(msg);
@@ -126,6 +130,12 @@ export default function App() {
     { id: "view.properties", title: "Toggle properties", group: "View", run: () => { setPropsOpen((o) => !o); setSidebar(true); } },
     { id: "view.backlinks", title: "Toggle backlinks", group: "View", run: () => { setBackOpen((o) => !o); setSidebar(true); } },
     { id: "view.outline", title: "Toggle outline", group: "View", run: () => { setOutline((o) => !o); setSidebar(true); } },
+    ...FORMATS.map((f): Command => ({
+      id: `format.${f.id}`, title: `Format: ${f.title}`, group: "Format", keys: f.keys, editorKeys: true,
+      // Formats the visual editor, so only while it is on screen.
+      enabled: view !== "source",
+      run: () => formatRef.current?.(f.id),
+    })),
     { id: "nav.quickOpen", title: "Go to file…", group: "Navigate", keys: "Mod+P", run: () => setPalette("") },
     { id: "nav.heading", title: "Go to heading…", group: "Navigate", run: () => setPalette("#") },
     { id: "nav.search", title: "Search in folder", group: "Navigate", keys: "Mod+Shift+F", run: showSearch },
@@ -150,8 +160,10 @@ export default function App() {
   commandsRef.current = commands;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // An editor already acted on this key (Mod+B is Bold in the visual editor, not "Toggle sidebar").
+      if (e.defaultPrevented) return;
       for (const c of commandsRef.current) {
-        if (c.keys && c.enabled !== false && matches(e, c.keys)) {
+        if (c.keys && !c.editorKeys && c.enabled !== false && matches(e, c.keys)) {
           e.preventDefault();
           void c.run();
           return;
@@ -234,7 +246,7 @@ export default function App() {
     <SumiField enabled={fx.mode === "sumi"} />
     {focus ? (
       <FocusMode text={fm.body} onExit={() => setFocus(false)}>
-        <VisualEditor key={active.id} value={fm.body} onChange={setBody} registerApi={sync.registerVisual} links={links} />
+        <VisualEditor key={active.id} value={fm.body} onChange={setBody} registerApi={sync.registerVisual} links={links} registerFormat={registerFormat} />
       </FocusMode>
     ) : (
     <div className="shell">
@@ -384,7 +396,7 @@ export default function App() {
         )}
         {showVisual && (
           <section className="card pane visual" data-pane="visual" aria-label="Visual editor">
-            <VisualEditor key={active.id} value={fm.body} onChange={setBody} registerApi={sync.registerVisual} links={links} />
+            <VisualEditor key={active.id} value={fm.body} onChange={setBody} registerApi={sync.registerVisual} links={links} formatBar registerFormat={registerFormat} />
           </section>
         )}
       </main>
