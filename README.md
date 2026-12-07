@@ -36,6 +36,16 @@ On Linux only the AppImage updates itself; the `.deb` and `.rpm` packages are up
 
 Choose **GitHub** in the M menu, or **Open GitHub Repo** in the toolbar, to sign in and open a repository without cloning it. Sign-in is GitHub's own device login: you approve a short code on github.com, and markdown-flow never sees your password. The sign-in token is kept in your operating system's credential store, and the app can only reach the repositories you install it on. Repositories open **read-only** for now: you can browse, search and read them, and saving a changed file offers to keep a copy on your computer instead. While signed in, the app contacts `api.github.com` to list and read the files you open.
 
+### Editing flowcharts visually
+
+In the Visual view, Mermaid `graph` and `flowchart` diagrams can be edited by clicking on them:
+
+- **Click a shape** to change its shape, fill, outline and border, connect it to another shape, or group it with others into a titled box.
+- **Click a connector** (or its label) to set its text, colour and style, or delete it. **Click a box** to rename, style or remove it.
+- **Double-click** a shape, box title or connector label to type its text in place.
+
+Every change is written into the diagram's ordinary Mermaid code, so it looks the same on GitHub and in exports. Mermaid numbers connectors by their order in the file: if you add or delete connectors **by hand** above a coloured one, its colour moves. Other diagram types are edited as code.
+
 ## A quick tour
 
 - **Open** a file, or **Open folder** to browse a whole folder of notes in the side panel.
