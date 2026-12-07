@@ -11,8 +11,12 @@ import {
   keymap,
   lineNumbers,
 } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, redo } from "@codemirror/commands";
+import { registerFindTarget } from "../find/find";
+import { sourceFindField, sourceFindTarget } from "../find/sourceFind";
 import { formatKeymap } from "./sourceFormat";
+import { insertMarkdown } from "./sourceInsert";
+import InsertMenu from "./InsertMenu";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, ensureSyntaxTree, syntaxHighlighting } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
@@ -118,7 +122,9 @@ export default function SourceEditor({ value, onChange, registerApi }: Props) {
           highlightActiveLineGutter(),
           drawSelection(),
           history(),
-          keymap.of([...formatKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
+          // Ctrl+Shift+Z redoes on every system, as it does in the Visual editor.
+          keymap.of([...formatKeymap, { key: "Mod-Shift-z", run: redo, preventDefault: true }, ...defaultKeymap, ...historyKeymap, indentWithTab]),
+          sourceFindField,
           markdown({ base: markdownLanguage, codeLanguages: languages }),
           syntaxHighlighting(highlight),
           EditorView.lineWrapping,
@@ -133,6 +139,7 @@ export default function SourceEditor({ value, onChange, registerApi }: Props) {
       }),
     });
     view.current = v;
+    const unregisterFind = registerFindTarget(sourceFindTarget(v));
 
     // Top-level Markdown blocks (heading, paragraph, list, table, ...) as source ranges.
     const blocks = () => {
@@ -234,6 +241,7 @@ export default function SourceEditor({ value, onChange, registerApi }: Props) {
     });
     return () => {
       registerApi?.(null);
+      unregisterFind();
       v.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -249,5 +257,20 @@ export default function SourceEditor({ value, onChange, registerApi }: Props) {
     }
   }, [value]);
 
-  return <div className="cm-host" ref={host} />;
+  return (
+    <>
+      <div className="cm-host" ref={host} />
+      <InsertMenu
+        variant="source"
+        host={host}
+        hasSelection={() => !!view.current && !view.current.state.selection.main.empty}
+        at={(x, y) => {
+          const v = view.current;
+          if (!v) return null;
+          const pos = v.posAtCoords({ x, y }, false);
+          return (what) => insertMarkdown(v, what, pos);
+        }}
+      />
+    </>
+  );
 }

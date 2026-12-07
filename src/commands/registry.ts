@@ -6,13 +6,15 @@ export interface Command {
   group: string;
   /** Shortcut, e.g. "Mod+Shift+E". See keys.ts. */
   keys?: string;
+  /** A second shortcut that does the same. */
+  alsoKeys?: string;
   /** False hides the command (for example, "Save" with nothing to save). */
   enabled?: boolean;
   run: () => void | Promise<void>;
 }
 
 /** Display order of groups when the palette lists everything. */
-export const GROUP_ORDER = ["File", "Export", "View", "Navigate", "Appearance", "Help"];
+export const GROUP_ORDER = ["File", "Edit", "Export", "View", "Navigate", "Appearance", "Help"];
 
 export function groupCommands(commands: Command[]): { group: string; items: Command[] }[] {
   const by = new Map<string, Command[]>();

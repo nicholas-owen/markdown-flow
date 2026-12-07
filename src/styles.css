@@ -193,8 +193,9 @@ html[data-play="on"], html[data-play="on"] * { cursor: none !important; }
 .ext-link:hover { text-decoration: underline; }
 
 /* Sumi-e shows the lettering through the side panels. */
-html[data-fx="sumi"] .rail, html[data-fx="sumi"] .side,
-html[data-fx="blaster"] .rail, html[data-fx="blaster"] .side { background: color-mix(in srgb, var(--surface) 55%, transparent); }
+html[data-fx="sumi"] .rail, html[data-fx="sumi"] .side { background: color-mix(in srgb, var(--surface) 55%, transparent); }
+/* The Blaster stays out of sight behind every panel; play mode is for seeing it everywhere. */
+html[data-fx="blaster"] .rail, html[data-fx="blaster"] .side { background: var(--surface); }
 
 .search-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -605,3 +606,36 @@ html[data-focus="on"] .fx-canvas, html[data-focus="on"] .block-hl { display: non
 .ft-menu button[aria-checked="true"] { color: var(--accent-text); font-weight: 600; }
 .ft-btn:focus-visible, .ft-plus:focus-visible, .ft-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 body:has(.scrim) .ft-bar, body:has(.scrim) .ft-line, html[data-play="on"] .ft-bar, html[data-play="on"] .ft-line { display: none; }
+
+/* Find and replace, in the top corner of the editor being searched. */
+.find-bar { position: fixed; z-index: 95; display: flex; flex-direction: column; gap: 6px; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px rgba(20, 18, 50, 0.28); font: 13px var(--font-ui); color: var(--text); }
+.find-row { display: flex; align-items: center; gap: 2px; }
+.find-row input { flex: 1; min-width: 0; height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-sunken); color: var(--text); font: inherit; }
+.find-row input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.find-count { min-width: 38px; text-align: center; font-size: 11px; color: var(--text-muted); }
+.find-row button { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 28px; padding: 0 4px; border: 0; border-radius: 8px; background: none; color: var(--text-muted); font: inherit; cursor: pointer; }
+.find-row button:hover { background: var(--surface-sunken); color: var(--text); }
+.find-row button[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-text); }
+.find-row button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.find-row .find-text { padding: 0 10px; font-weight: 500; }
+.find-row svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.find-hit { background: color-mix(in srgb, #f59e0b 30%, transparent); border-radius: 2px; }
+.find-hit.find-now { background: color-mix(in srgb, #f59e0b 70%, transparent); }
+body:has(.scrim) .find-bar, html[data-play="on"] .find-bar { display: none; }
+.sd-keys { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+
+/* Right-click to insert: tiles on the page in Visual, a list of Markdown marks in Source. */
+.im { position: fixed; z-index: 92; -webkit-user-select: none; user-select: none; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px rgba(20, 18, 50, 0.28); font: 13px var(--font-ui); color: var(--text); }
+.im-items button { border: 0; background: none; color: var(--text); cursor: pointer; border-radius: 8px; }
+.im-items button:hover { background: var(--surface-sunken); }
+.im-items button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.im-visual .im-items { display: grid; grid-template-columns: repeat(4, 62px); gap: 2px; }
+.im-visual .im-items button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 2px 6px; font: 500 11px var(--font-ui); color: var(--text-muted); }
+.im-visual .im-items button:hover { color: var(--text); }
+.im-visual svg { width: 22px; height: 22px; fill: none; stroke: var(--accent-text); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.im-source { border-radius: 8px; }
+.im-source .im-items { display: flex; flex-direction: column; min-width: 200px; }
+.im-source .im-items button { display: flex; align-items: center; gap: 10px; padding: 5px 8px; text-align: left; font: 12px var(--font-mono); border-radius: 5px; }
+.im-source code { width: 30px; color: var(--accent-text); font: 600 12px var(--font-mono); white-space: pre; }
+.im-hint { margin: 5px 4px 0; padding-top: 5px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-muted); text-align: center; }
+body:has(.scrim) .im, html[data-play="on"] .im { display: none; }

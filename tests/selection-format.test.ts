@@ -145,3 +145,18 @@ describe("inserting on an empty line", () => {
     expect(d.markdown()).toBe("Above\n\n```\nx = 1\n```\n");
   });
 });
+
+describe("inserting from a right-click", () => {
+  it("goes after the block clicked in, without splitting it", async () => {
+    const d = await open("One two\n\nThree\n");
+    insertBlock(d.view, "diagram", 3);
+    expect(d.markdown()).toBe("One two\n\n```mermaid\nflowchart TD\n    A[Start] --> B[Next step]\n```\n\nThree\n");
+  });
+
+  it("leaves a line to type on after something added at the very end", async () => {
+    const d = await open("Only\n");
+    insertBlock(d.view, "divider", 2);
+    d.view.dispatch(d.view.state.tr.insertText("After"));
+    expect(d.markdown()).toMatch(/^Only\n\n(---|\*\*\*|___)\n\nAfter\n$/);
+  });
+});

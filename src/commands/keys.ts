@@ -7,6 +7,7 @@ export const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/
 
 interface KeyEvent {
   key: string;
+  code?: string;
   ctrlKey: boolean;
   metaKey: boolean;
   shiftKey: boolean;
@@ -24,7 +25,8 @@ export function matches(e: KeyEvent, spec: string, mac = isMac()): boolean {
     e.metaKey === command && // a modifier that was not asked for must be up
     e.shiftKey === mods.includes("Shift") &&
     e.altKey === mods.includes("Alt") &&
-    e.key.toLowerCase() === key
+    // macOS Option changes the character a letter key types, so go by the key itself.
+    (mac && mods.includes("Alt") && /^[a-z]$/.test(key) ? e.code === `Key${key.toUpperCase()}` : e.key.toLowerCase() === key)
   );
 }
 
@@ -39,4 +41,9 @@ export function formatKeys(spec: string, mac = isMac()): string {
     return mods.map((m) => sym[m] ?? m).join("") + shown;
   }
   return [...mods.map((m) => (m === "Mod" ? "Ctrl" : m)), shown].join("+");
+}
+
+/** Keys that would reload the desktop app, losing undo history. */
+export function isReloadKey(e: KeyEvent, mac = isMac()): boolean {
+  return e.key === "F5" || (e.key.toLowerCase() === "r" && (mac ? e.metaKey : e.ctrlKey) && !e.altKey);
 }

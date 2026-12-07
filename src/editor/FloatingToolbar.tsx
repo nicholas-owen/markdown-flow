@@ -17,8 +17,9 @@ const LEVELS: { level: Level; label: string }[] = [
 
 const INSERTS: { what: Insert; label: string }[] = [
   { what: "table", label: "Table" },
-  { what: "divider", label: "Divider" },
+  { what: "diagram", label: "Mermaid diagram" },
   { what: "code", label: "Code block" },
+  { what: "divider", label: "Divider" },
 ];
 
 const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{children}</svg>;
@@ -170,7 +171,7 @@ export default function FloatingToolbar({ getView }: { getView: () => EditorView
   if (place.kind === "line") {
     return createPortal(
       <div ref={bar} className="ft-line" onMouseDown={keep}>
-        <button type="button" className="ft-plus" aria-label="Insert" title="Insert a table, divider or code block" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+        <button type="button" className="ft-plus" aria-label="Insert" title="Insert a table, diagram, code block or divider" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
           <Icon><path d="M10 5v10M5 10h10" /></Icon>
         </button>
         {menu && (

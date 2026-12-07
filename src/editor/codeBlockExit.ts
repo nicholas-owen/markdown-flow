@@ -41,7 +41,8 @@ export const codeBlockExit = $prose(
           return true;
         },
         handleKeyDown(view, event) {
-          if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && view.state.selection.$from.parent.type.name === "code_block") {
+          // Not with Shift or Alt: Ctrl+Shift+Enter is Focus mode.
+          if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && view.state.selection.$from.parent.type.name === "code_block") {
             return exitCode(view.state, view.dispatch);
           }
           return false;

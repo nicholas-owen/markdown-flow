@@ -5,7 +5,7 @@ import { commonmark } from "@milkdown/kit/preset/commonmark";
 import { gfm } from "@milkdown/kit/preset/gfm";
 import { history } from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
-import { getMarkdown, replaceAll } from "@milkdown/kit/utils";
+import { $prose, getMarkdown, replaceAll } from "@milkdown/kit/utils";
 import { configureMarkdownStyle } from "./markdownStyle";
 import { focusCurrent } from "./focusPlugin";
 import { codeBlockExit } from "./codeBlockExit";
@@ -14,6 +14,10 @@ import { trailing } from "@milkdown/kit/plugin/trailing";
 import { detectNeeds } from "./extras";
 import type { PaneApi } from "./scrollSync";
 import FloatingToolbar from "./FloatingToolbar";
+import InsertMenu from "./InsertMenu";
+import { insertBlock, insertPosAt } from "./selectionFormat";
+import { registerFindTarget } from "../find/find";
+import { visualFindPlugin, visualFindTarget } from "../find/visualFind";
 import { findNear, outward, type LineTarget, type SelItem } from "./selectionMirror";
 
 interface Props {
@@ -29,6 +33,8 @@ interface Loaded {
   code: MilkdownPlugin[] | null;
   diagram: { plugins: MilkdownPlugin[]; configKey: Parameters<import("@milkdown/kit/ctx").Ctx["set"]>[0] } | null;
 }
+
+const findInPage = $prose(visualFindPlugin);
 
 /** Smallest blocks of text: the "line" the cursor is on in the rendered page. */
 const LEAF = "p, h1, h2, h3, h4, h5, h6, pre, td, th, li";
@@ -145,6 +151,7 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
         .use(focusCurrent)
         .use(codeBlockExit)
         .use(wikiLinks)
+        .use(findInPage)
         .use(trailing) // always an empty paragraph after a final code block, so there is somewhere to click
         .use(listener);
       if (L.math) e = e.use(L.math);
@@ -348,6 +355,8 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
     [],
   );
 
+  useEffect(() => registerFindTarget(visualFindTarget(getView, () => host.current)), [getView]);
+
   // Text changed from outside (source pane typing, file open): reload without echoing back.
   useEffect(() => {
     const e = editor.current;
@@ -362,6 +371,17 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
     <>
       <div className="visual-host" ref={host} />
       <FloatingToolbar getView={getView} />
+      <InsertMenu
+        variant="visual"
+        host={host}
+        hasSelection={() => !(getView()?.state.selection.empty ?? true) && !window.getSelection()?.isCollapsed}
+        at={(x, y) => {
+          const v = getView();
+          if (!v) return null;
+          const pos = insertPosAt(v, x, y);
+          return (what) => { insertBlock(v, what, pos); v.focus(); };
+        }}
+      />
     </>
   );
 }

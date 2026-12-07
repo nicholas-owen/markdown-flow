@@ -2,6 +2,7 @@ import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import { APP } from "../about/info";
 import { DIAGRAM_LAYOUTS, DiagramLayout } from "../editor/diagramLayout";
 import { formatKeys } from "../commands/keys";
+import { editorShortcuts, type ShortcutRow } from "../commands/editorShortcuts";
 import { isTauri } from "../workspace/fs";
 import type { useUpdater } from "../updates/useUpdater";
 
@@ -14,7 +15,7 @@ const SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: "shortcuts", label: "Shortcuts" },
 ];
 
-export interface ShortcutRow { id: string; title: string; group: string; keys: string }
+export type { ShortcutRow };
 
 interface Props {
   section: SettingsSection;
@@ -89,7 +90,9 @@ export default function SettingsDialog({ section, onSection, onClose, autosave, 
     : u.phase === "available" ? `Version ${u.version} is available.`
     : updater.upToDate ? "You're up to date." : "";
 
-  const groups = Array.from(new Set(shortcuts.map((s) => s.group)));
+  // The app's own commands first, then what the editors handle.
+  const rows = [...shortcuts, ...editorShortcuts()];
+  const groups = Array.from(new Set(rows.map((s) => s.group)));
 
   return (
     <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={onKeyDown}>
@@ -175,10 +178,13 @@ export default function SettingsDialog({ section, onSection, onClose, autosave, 
               {groups.map((g) => (
                 <div key={g} className="sd-group">
                   <p className="label">{g}</p>
-                  {shortcuts.filter((s) => s.group === g).map((s) => (
+                  {rows.filter((s) => s.group === g).map((s) => (
                     <div key={s.id} className="sd-key">
                       <span>{s.title}</span>
-                      <kbd>{formatKeys(s.keys)}</kbd>
+                      <span className="sd-keys">
+                        <kbd>{formatKeys(s.keys)}</kbd>
+                        {s.alsoKeys && <kbd>{formatKeys(s.alsoKeys)}</kbd>}
+                      </span>
                     </div>
                   ))}
                 </div>

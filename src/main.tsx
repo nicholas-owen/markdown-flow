@@ -7,6 +7,7 @@ import "./theme/tokens.css";
 import "./styles.css";
 import "./github/backend"; // lets github:// paths open like local files
 import App from "./App";
+import { isReloadKey } from "./commands/keys";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
@@ -31,3 +32,8 @@ document.addEventListener("contextmenu", (e) => {
   if (!(window.getSelection()?.isCollapsed ?? true)) return;
   e.preventDefault();
 });
+
+// In the desktop app a reload would only throw away undo history. A web browser keeps its own keys.
+if ("__TAURI_INTERNALS__" in window) {
+  window.addEventListener("keydown", (e) => { if (isReloadKey(e)) e.preventDefault(); }, true);
+}

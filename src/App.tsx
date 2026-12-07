@@ -35,7 +35,9 @@ import { usePlay } from "./fx/usePlay";
 import { FX_MODES, useFx } from "./fx/useFx";
 import { DIAGRAM_LAYOUTS, useDiagramLayout } from "./editor/diagramLayout";
 import { Command } from "./commands/registry";
-import { formatKeys, matches } from "./commands/keys";
+import { formatKeys, isMac, matches } from "./commands/keys";
+import FindBar from "./find/FindBar";
+import { findTarget, type FindTarget } from "./find/find";
 import { keyContext, pendingDiagramText, shortcutAllowed } from "./commands/keyContext";
 import { exportHtml, exportPdf } from "./export/exportDoc";
 
@@ -108,14 +110,23 @@ export default function App() {
 
   const headings = useMemo(() => extractHeadings(active.text), [active.text]);
 
+  const [find, setFind] = useState<{ target: FindTarget; replacing: boolean; nonce: number } | null>(null);
+  const openFind = (replacing: boolean) => {
+    const target = findTarget();
+    if (target) setFind((f) => ({ target, replacing, nonce: (f?.nonce ?? 0) + 1 }));
+  };
+
   const commands: Command[] = [
-    { id: "file.new", title: "New document", group: "File", keys: "Mod+T", run: () => ws.newDoc() },
+    { id: "file.new", title: "New document", group: "File", keys: "Mod+T", alsoKeys: "Mod+N", run: () => ws.newDoc() },
     { id: "file.open", title: "Open file…", group: "File", keys: "Mod+O", run: () => ws.open() },
     { id: "file.openGithub", title: "Open GitHub repo…", group: "File", run: () => setGithub(true) },
     { id: "file.openFolder", title: "Open folder…", group: "File", keys: "Mod+Shift+O", run: () => ws.openFolder() },
     { id: "file.save", title: "Save", group: "File", keys: "Mod+S", run: () => void ws.save(ws.activeId) },
     { id: "file.saveAs", title: "Save as…", group: "File", keys: "Mod+Shift+S", run: () => void ws.saveAs(ws.activeId) },
     { id: "file.close", title: "Close tab", group: "File", keys: "Mod+W", run: () => ws.closeDoc(ws.activeId) },
+    { id: "edit.find", title: "Find in document", group: "Edit", keys: "Mod+F", run: () => openFind(false) },
+    // Cmd+H hides the app on macOS, so replace is Cmd+Option+F there.
+    { id: "edit.replace", title: "Find and replace", group: "Edit", keys: isMac() ? "Mod+Alt+F" : "Mod+H", run: () => openFind(true) },
     {
       id: "export.pdf", title: "Export as PDF", group: "Export", keys: "Mod+Shift+E",
       run: async () => { await exportPdf(active); say("Choose “Save as PDF” in the print dialog."); },
@@ -155,7 +166,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       for (const c of commandsRef.current) {
-        if (c.keys && c.enabled !== false && matches(e, c.keys)) {
+        if (c.keys && c.enabled !== false && (matches(e, c.keys) || (c.alsoKeys && matches(e, c.alsoKeys)))) {
           e.preventDefault(); // even when ignored, so the web view's own action does not run
           if (!shortcutAllowed(c.id, keyContext(e.target))) return;
           const box = pendingDiagramText(e.target);
@@ -173,6 +184,9 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // The bar belongs to the editor it opened on: another document or view closes it.
+  useEffect(() => { setFind(null); }, [active.id, view, focus]);
 
   // A drag that starts in one editor may not select text in the other: mark which pane owns it.
   useEffect(() => {
@@ -246,6 +260,7 @@ export default function App() {
     <ParticleField mode={play || fx.mode === "sumi" || fx.mode === "blaster" ? "off" : fx.mode} />
     <SumiField enabled={fx.mode === "sumi" && !play} />
     <BlasterField enabled={(play || fx.mode === "blaster") && !focus} />
+    {find && <FindBar target={find.target} replacing={find.replacing} nonce={find.nonce} onClose={() => setFind(null)} />}
     {focus ? (
       <FocusMode text={fm.body} onExit={() => setFocus(false)}>
         <VisualEditor key={active.id} value={fm.body} onChange={setBody} registerApi={sync.registerVisual} links={links} />
@@ -438,7 +453,7 @@ export default function App() {
         layout={diagrams.layout}
         onLayout={diagrams.setLayout}
         updater={updater}
-        shortcuts={commands.filter((c) => c.keys).map((c) => ({ id: c.id, title: c.title, group: c.group, keys: c.keys as string }))}
+        shortcuts={commands.filter((c) => c.keys).map((c) => ({ id: c.id, title: c.title, group: c.group, keys: c.keys as string, alsoKeys: c.alsoKeys }))}
       />
     )}
     <ConfirmHost />

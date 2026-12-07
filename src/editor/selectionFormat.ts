@@ -4,7 +4,8 @@
  */
 import { lift, setBlockType, toggleMark, wrapIn } from "@milkdown/kit/prose/commands";
 import { liftListItem, wrapInList } from "@milkdown/kit/prose/schema-list";
-import { Selection, TextSelection, type EditorState } from "@milkdown/kit/prose/state";
+import type { Node } from "@milkdown/kit/prose/model";
+import { Selection, TextSelection, type EditorState, type Transaction } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
 export type MarkName = "strong" | "emphasis" | "strike_through" | "inlineCode";
@@ -106,38 +107,68 @@ export function onEmptyLine(state: EditorState): boolean {
   return empty && $from.depth === 1 && $from.parent.type.name === "paragraph" && $from.parent.content.size === 0;
 }
 
-export type Insert = "table" | "divider" | "code";
+export type Insert = "table" | "diagram" | "code" | "divider";
 
-/** Puts a table, divider or code block on the empty line, leaving the cursor ready to carry on. */
-export function insertBlock(view: EditorView, what: Insert): void {
-  const { state } = view;
-  if (!onEmptyLine(state)) return;
+/** What a new diagram starts as: something to edit, in either editor. */
+export const STARTER_DIAGRAM = "flowchart TD\n    A[Start] --> B[Next step]";
+
+function block(state: EditorState, what: Insert): Node {
   const { nodes } = state.schema;
-  const { $from } = state.selection;
-  const start = $from.before();
-
-  if (what === "code") {
-    setBlockType(nodes.code_block)(state, view.dispatch);
-    return;
+  if (what === "divider") return nodes.hr.create();
+  if (what === "code") return nodes.code_block.create();
+  if (what === "diagram") {
+    // Until a document has its first diagram, the diagram drawing is not loaded: write the
+    // code block, and the editor reloads around it.
+    return nodes.diagram
+      ? nodes.diagram.create({ value: STARTER_DIAGRAM })
+      : nodes.code_block.create({ language: "mermaid" }, state.schema.text(STARTER_DIAGRAM));
   }
+  // Three columns: a heading row and two rows to fill in.
+  const cells = (type: "table_header" | "table_cell") => [0, 1, 2].map(() => nodes[type].createAndFill()!);
+  return nodes.table.create(null, [
+    nodes.table_header_row.create(null, cells("table_header")),
+    nodes.table_row.create(null, cells("table_cell")),
+    nodes.table_row.create(null, cells("table_cell")),
+  ]);
+}
 
-  let node;
-  if (what === "divider") node = nodes.hr.create();
-  else {
-    // Three columns: a heading row and two rows to fill in.
-    const cells = (type: "table_header" | "table_cell") =>
-      [0, 1, 2].map(() => nodes[type].createAndFill()!);
-    node = nodes.table.create(null, [
-      nodes.table_header_row.create(null, cells("table_header")),
-      nodes.table_row.create(null, cells("table_cell")),
-      nodes.table_row.create(null, cells("table_cell")),
-    ]);
+/**
+ * Puts a table, diagram, code block or divider at `pos`: on that line if it is empty, otherwise
+ * after the block there. The cursor ends up ready to carry on.
+ */
+export function insertBlock(view: EditorView, what: Insert, pos: number = view.state.selection.from): void {
+  const { state } = view;
+  const $pos = state.doc.resolve(Math.max(0, Math.min(pos, state.doc.content.size)));
+  // Positions around the top-level block at `pos`; between two blocks, both are `pos`.
+  let from = $pos.pos, to = $pos.pos;
+  if ($pos.depth) {
+    from = $pos.before(1);
+    to = $pos.after(1);
+    const current = $pos.node(1);
+    if (!(current.type.name === "paragraph" && current.content.size === 0)) from = to;
   }
-  // At the end of the document the empty line stays below, to carry on typing. Elsewhere what is
-  // inserted takes its place: a leftover empty line would be written into the file as "<br />".
-  const end = $from.after();
-  const tr = end === state.doc.content.size ? state.tr.insert(start, node) : state.tr.replaceWith(start, end, node);
-  const inside = what === "table" ? start + 1 : start + node.nodeSize;
-  tr.setSelection(Selection.findFrom(tr.doc.resolve(inside), 1, true)!);
+  const node = block(state, what);
+  const atEnd = to === state.doc.content.size;
+  let tr: Transaction;
+  if (from < to) {
+    // On an empty line. At the end it stays below, to carry on typing; elsewhere it is replaced,
+    // since a leftover empty line would be written into the file as "<br />".
+    tr = atEnd ? state.tr.insert(from, node) : state.tr.replaceWith(from, to, node);
+  } else {
+    tr = state.tr.insert(from, node);
+    if (from + node.nodeSize === tr.doc.content.size) tr.insert(tr.doc.content.size, state.schema.nodes.paragraph.create());
+  }
+  const inside = what === "table" || what === "code" ? from + 1 : from + node.nodeSize;
+  const selection = Selection.findFrom(tr.doc.resolve(inside), 1, true);
+  if (selection) tr.setSelection(selection);
   view.dispatch(tr.scrollIntoView());
+}
+
+/** The position to insert at for a click on the page. */
+export function insertPosAt(view: EditorView, x: number, y: number): number {
+  const hit = view.posAtCoords({ left: x, top: y });
+  if (!hit) return view.state.doc.content.size;
+  // A diagram is a single piece: insert after it rather than inside.
+  const node = hit.inside >= 0 ? view.state.doc.nodeAt(hit.inside) : null;
+  return node?.isAtom && node.isBlock ? hit.inside + node.nodeSize : hit.pos;
 }

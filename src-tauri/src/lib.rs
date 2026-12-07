@@ -32,6 +32,45 @@ fn show_main_window(app: tauri::AppHandle) {
     }
 }
 
+/// The macOS menu bar: Tauri's usual one, except that Close Window is Cmd+Shift+W. Its own
+/// puts it on Cmd+W, which the app uses to close a tab. Built (but not shown) on other systems
+/// too, so a mistake here shows up on any of them.
+#[cfg(desktop)]
+fn mac_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{AboutMetadata, MenuBuilder, MenuItem, SubmenuBuilder};
+
+    let info = app.package_info();
+    let about = AboutMetadata {
+        name: Some(info.name.clone()),
+        version: Some(info.version.to_string()),
+        ..Default::default()
+    };
+    let main = SubmenuBuilder::new(app, &info.name)
+        .about(Some(about))
+        .separator()
+        .services()
+        .separator()
+        .hide()
+        .hide_others()
+        .separator()
+        .quit()
+        .build()?;
+    let close = MenuItem::with_id(app, "close-window", "Close Window", true, Some("CmdOrCtrl+Shift+W"))?;
+    let file = SubmenuBuilder::new(app, "File").item(&close).build()?;
+    let edit = SubmenuBuilder::new(app, "Edit")
+        .undo()
+        .redo()
+        .separator()
+        .cut()
+        .copy()
+        .paste()
+        .select_all()
+        .build()?;
+    let view = SubmenuBuilder::new(app, "View").fullscreen().build()?;
+    let window = SubmenuBuilder::new(app, "Window").minimize().maximize().build()?;
+    MenuBuilder::new(app).items(&[&main, &file, &edit, &view, &window]).build()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -57,6 +96,17 @@ pub fn run() {
             {
                 app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
                 app.handle().plugin(tauri_plugin_process::init())?;
+
+                if cfg!(target_os = "macos") {
+                    app.set_menu(mac_menu(app.handle())?)?;
+                    app.on_menu_event(|app, event| {
+                        if event.id() == "close-window" {
+                            if let Some(w) = app.get_webview_window("main") {
+                                let _ = w.close();
+                            }
+                        }
+                    });
+                }
             }
             // Safety net: if the page never asks, show the window anyway.
             let handle = app.handle().clone();
