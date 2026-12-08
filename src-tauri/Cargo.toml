@@ -1,6 +1,6 @@
 [package]
 name = "markdown-flow"
-version = "0.3.0"
+version = "0.3.5"
 description = "Fast, local-first visual Markdown editor"
 license = "AGPL-3.0-only"
 authors = ["Nicholas Owen"]

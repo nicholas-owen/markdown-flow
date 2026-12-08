@@ -18,6 +18,8 @@ html.ship-cursor, html.ship-cursor * { cursor: none !important; }
 .shell { transition: opacity 0.3s; }
 /* Play mode: the window fades to a ghost and takes no clicks, so the ship has it all. */
 html[data-play="on"] .shell { opacity: 0.16; pointer-events: none; }
+/* The page all but disappears behind the game over screen, so it can be read. */
+html[data-play="on"].game-over .shell { opacity: 0.03; }
 html[data-play="on"], html[data-play="on"] * { cursor: none !important; }
 
 .titlebar { position: relative; z-index: 20; height: 60px; display: flex; align-items: center; gap: 16px; padding: 0 var(--edge); flex: none; }

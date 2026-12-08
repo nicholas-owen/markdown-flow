@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MutableRefObject } from "react";
 import { isMac } from "../commands/keys";
 
 const MODIFIERS = new Set(["Control", "Shift", "Alt", "Meta", "AltGraph"]);
@@ -12,11 +12,14 @@ export function isPlayKey(
   return e.code === "KeyB" && e.altKey && e.shiftKey && (mac ? e.metaKey : e.ctrlKey);
 }
 
+/** Takes a key during play; returns false to let it end play mode as usual. */
+export type PlayKeys = (e: KeyboardEvent) => boolean;
+
 /**
  * Play mode: the window fades so the Blaster can be played across all of it. Any key ends it,
  * and goes no further, so nothing is typed into a document that can hardly be seen.
  */
-export function usePlay(allowed: boolean): boolean {
+export function usePlay(allowed: boolean, keys?: MutableRefObject<PlayKeys | null>): boolean {
   const [on, setOn] = useState(false);
   const playing = on && allowed;
 
@@ -28,13 +31,15 @@ export function usePlay(allowed: boolean): boolean {
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.repeat) return;
+      // The game over screen uses letters and Space.
+      if (playing && keys?.current?.(e)) return;
       if (!playing) (document.activeElement as HTMLElement | null)?.blur?.();
       setOn(!playing);
     };
     // Capture, so this runs before the editors and the app's other shortcuts.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [allowed, playing]);
+  }, [allowed, playing, keys]);
 
   useEffect(() => {
     if (!playing) return;

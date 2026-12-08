@@ -31,7 +31,7 @@ import { countWords } from "./focus/helpers";
 import ParticleField from "./fx/ParticleField";
 import SumiField from "./fx/SumiField";
 import BlasterField from "./fx/BlasterField";
-import { usePlay } from "./fx/usePlay";
+import { usePlay, type PlayKeys } from "./fx/usePlay";
 import { FX_MODES, useFx } from "./fx/useFx";
 import { DIAGRAM_LAYOUTS, useDiagramLayout } from "./editor/diagramLayout";
 import { Command } from "./commands/registry";
@@ -206,7 +206,8 @@ export default function App() {
   }, []);
 
   // Focus mode restyles the whole window (paper colours, serif text) through this attribute.
-  const play = usePlay(!focus);
+  const playKeys = useRef<PlayKeys | null>(null);
+  const play = usePlay(!focus, playKeys);
   useEffect(() => {
     if (focus) document.documentElement.dataset.focus = "on";
     else delete document.documentElement.dataset.focus;
@@ -259,7 +260,7 @@ export default function App() {
     <>
     <ParticleField mode={play || fx.mode === "sumi" || fx.mode === "blaster" ? "off" : fx.mode} />
     <SumiField enabled={fx.mode === "sumi" && !play} />
-    <BlasterField enabled={(play || fx.mode === "blaster") && !focus} />
+    <BlasterField enabled={(play || fx.mode === "blaster") && !focus} game={play} keys={playKeys} />
     {find && <FindBar target={find.target} replacing={find.replacing} nonce={find.nonce} onClose={() => setFind(null)} />}
     {focus ? (
       <FocusMode text={fm.body} onExit={() => setFocus(false)}>
