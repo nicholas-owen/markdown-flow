@@ -72,6 +72,8 @@ export function plainWithMap(src: string): PlainSource {
     for (let i = pos; i < line.length; i++) {
       const ch = line[i];
       if (i === linkTextEnd) { i = linkEnd - 1; linkTextEnd = linkEnd = -1; continue; } // skip "](url)"
+      // Notes show as a mark with no text of their own.
+      if (ch === "<" && line.startsWith("<!--", i) && line.indexOf("-->", i) > i) { i = line.indexOf("-->", i) + 2; continue; }
       if (ch === "\\" && i + 1 < line.length) { i++; plain.push(line[i]); map.push(start + i); continue; }
       if (ch === "`" || ch === "*" || ch === "~" || ch === "|") continue;
       if (ch === "_" && !(isWord(line[i - 1]) && isWord(line[i + 1]))) continue;

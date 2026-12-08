@@ -46,6 +46,7 @@ export const CREDITS: Credit[] = [
   { name: "Vite", what: "Build tooling", licence: "MIT", short: "MIT", url: "https://vitejs.dev" },
   { name: "Inter", what: "Interface typeface", licence: "SIL Open Font Licence 1.1", short: "OFL 1.1", url: "https://rsms.me/inter/" },
   { name: "Newsreader", what: "Focus mode typeface", licence: "SIL Open Font Licence 1.1", short: "OFL 1.1", url: "https://fonts.google.com/specimen/Newsreader" },
+  { name: "Font Awesome Free", what: "Icons in diagrams", licence: "Creative Commons Attribution 4.0", short: "CC BY 4.0", url: "https://fontawesome.com" },
   { name: "Tabler Icons", what: "GitHub icon", licence: "MIT", short: "MIT", url: "https://tabler.io/icons" },
   { name: "JetBrains Mono", what: "Code typeface", licence: "SIL Open Font Licence 1.1", short: "OFL 1.1", url: "https://www.jetbrains.com/lp/mono/" },
 ];

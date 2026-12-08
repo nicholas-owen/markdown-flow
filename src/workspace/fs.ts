@@ -87,8 +87,8 @@ export function pickFileWeb(): Promise<{ name: string; text: string } | null> {
   });
 }
 
-export function downloadWeb(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
+export function downloadWeb(name: string, text: string, type = "text/markdown") {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;

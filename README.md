@@ -12,6 +12,8 @@
 
 A fast, local-first visual Markdown editor for Windows, macOS and Linux. Write in a clean visual editor, in plain Markdown, or both side by side. Your notes stay ordinary `.md` files on your own disk.
 
+**[See all the features](FEATURES.md)**
+
 ## Download
 
 Get the installer for your system from the [latest release](https://github.com/nicholas-owen/markdown-flow/releases/latest):
@@ -43,7 +45,7 @@ On Linux only the AppImage updates itself; the `.deb` and `.rpm` packages are up
 
 Choose **GitHub** in the M menu, or **Open GitHub Repo** in the toolbar, to sign in and open a repository without cloning it. Sign-in is GitHub's own device login: you approve a short code on github.com, and markdown-flow never sees your password. The sign-in token is kept in your operating system's credential store, and the app can only reach the repositories you install it on. Repositories open **read-only** for now: you can browse, search and read them, and saving a changed file offers to keep a copy on your computer instead. While signed in, the app contacts `api.github.com` to list and read the files you open.
 
-### Editing flowcharts visually
+### Editing diagrams visually
 
 In the Visual view, Mermaid `graph` and `flowchart` diagrams can be edited by clicking on them:
 
@@ -51,21 +53,34 @@ In the Visual view, Mermaid `graph` and `flowchart` diagrams can be edited by cl
 - **Click a connector** (or its label) to set its text, colour and style, or delete it. **Click a box** to rename, style or remove it.
 - **Double-click** a shape, box title or connector label to type its text in place.
 
-Every change is written into the diagram's ordinary Mermaid code, so it looks the same on GitHub and in exports. Mermaid numbers connectors by their order in the file: if you add or delete connectors **by hand** above a coloured one, its colour moves. Other diagram types are edited as code.
+Every change is written into the diagram's ordinary Mermaid code, so it looks the same on GitHub and in exports. Mermaid numbers connectors by their order in the file: if you add or delete connectors **by hand** above a coloured one, its colour moves.
+
+**Save one diagram as an image:** open it with **Edit**, then **Export SVG** underneath. The file uses light colours, and keeps the ones you set.
+
+**Other diagrams:** swimlane, state, class, entity relationship, requirement, block, use case and C4 diagrams can be coloured the same way: click a box to set its fill and outline (and, except in C4, a thicker or dashed border). Swimlane and C4 connectors can be coloured too; in the others Mermaid has no way to colour a connector.
+
+In **state, class, entity relationship and sequence** diagrams you can also change text and connections: click or double-click a box to change what it says, use **Connect to…** to add a connector (or message), and click a connector to change its text, arrow type or ends, or delete it. A renamed box keeps its name in the code and gets new display text. In sequence diagrams you can also colour a participant's box, outline and lifeline; Mermaid has no statement for that, so it is saved as a style rule at the top of the diagram. Everything else, and boxes whose names contain spaces (outside sequence diagrams), is edited as code.
+
+### Notes
+
+**Right-click** in either editor and choose **Note** (or use the note button on the toolbar over selected text in Visual) to leave a note to yourself. In the Visual view it shows as a small speech bubble: click it to read, change or delete it. A note is an ordinary Markdown comment, `<!-- like this -->`, so other viewers hide it, PDF and HTML exports leave it out, and it is not counted in the word count. Anyone who opens the file itself can still read it.
+
+`Ctrl+Alt+M` (`Cmd+Option+M` on macOS) adds a note at the cursor. The **Notes** button on the left rail lists every note in the document; click one to jump to it and, in the Visual view, open it. In Source, notes are lightly tinted.
 
 ## A quick tour
 
 - **Open** a file, or **Open folder** to browse a whole folder of notes in the side panel.
 - **Source / Split / Visual** (`Ctrl+1`, `Ctrl+2`, `Ctrl+3`): edit in plain Markdown, side by side, or visually. Scrolling and selections follow between the two panes.
-- **Formatting** in the Visual view: select text for a floating toolbar (headings, bold, italic, strikethrough, code, lists, quote), or click the **+** beside an empty line to insert a table, diagram, code block or divider.
-- **Right-click** in either editor, with nothing selected, to insert the same things where you clicked. Hold `Shift` while right-clicking for the usual menu (Paste, spelling).
+- **Formatting** in the Visual view: select text for a floating toolbar (headings, bold, italic, strikethrough, code, lists, quote), or click the **+** beside an empty line to insert a table, diagram, code block, divider or note.
+- **Right-click** in either editor, with nothing selected, to insert the same things where you clicked. Choosing a diagram shows the common Mermaid types, learning which you use most (kept on your computer); open it up for all 26, or just type to find one. Hold `Shift` while right-clicking for the usual menu (Paste, spelling).
 - **Find and replace** in the current document (`Ctrl+F`, `Ctrl+H`; on macOS `Cmd+F`, `Cmd+Option+F`).
 - **Command palette** (`Ctrl+P`): run any command, jump to a file, or type `#` to jump to a heading.
 - **Search** across every note in the open folder (`Ctrl+Shift+F`).
 - **Panels** on the left: Files, Outline, Properties (the YAML front matter at the top of a note) and Backlinks (notes that link here with `[[Note name]]`).
 - **Maths** (`$E = mc^2$`), **Mermaid diagrams** (a ` ```mermaid ` block) and **syntax-highlighted code**.
-- **Focus mode** (`Ctrl+Shift+Enter`) for distraction-free writing.
-- **Export** to HTML or PDF, from the Export button.
+- **Icons in diagrams:** write `fa:fa-car` in a label (or `fab:fa-github`, `far:fa-user`) for a [Font Awesome Free](https://fontawesome.com/search?ic=free) icon. They work offline and in exports.
+- **Focus mode** (`Ctrl+Shift+Enter`) for distraction-free writing, with a word goal and timer, typewriter scrolling and dimming of all but the current paragraph. `Esc` leaves.
+- **Export** to HTML or PDF, from the Export button, with a footer giving the file name, date, time and app version (on every page in PDF). A single diagram can be saved as SVG.
 - **Themes:** light, dark or follow your system, plus optional animated backgrounds. Open them from the purple **M** at the top left.
 
 `Ctrl+B`, `Ctrl+I` and `Ctrl+E` make text bold, italic or code in both views, and `Ctrl+\` shows or hides the side panel.

@@ -16,6 +16,8 @@ export interface FindTarget {
   replaceAll(text: string): Result;
   /** Removes the highlights and hands the keyboard back to the editor. */
   close(): void;
+  /** Starts a note at the cursor, or after the selection. */
+  addNote(): void;
 }
 
 /** Every match of `query` in `text`, left to right, none overlapping. */
@@ -48,5 +50,5 @@ export function registerFindTarget(target: FindTarget): () => void {
   };
 }
 
-/** The editor to search: the one last typed in, or else whichever is on screen. */
+/** The editor to act on: the one last typed in, or else whichever is on screen. */
 export const findTarget = (): FindTarget | null => last ?? targets.values().next().value ?? null;

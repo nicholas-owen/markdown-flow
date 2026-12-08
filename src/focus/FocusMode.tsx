@@ -32,6 +32,24 @@ export default function FocusMode({ text, onExit, children }: Props) {
 
   const words = countWords(text);
 
+  // The editor uses Escape to select the paragraph around the cursor, which would keep it from
+  // ever leaving focus mode, so take the key before the editor does. Anything that popped up
+  // over the page (menus, toolbar) has had it first and marked it as used.
+  const exit = useRef(onExit);
+  exit.current = onExit;
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || !(e.target as Element).classList?.contains("ProseMirror")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      exit.current();
+    };
+    el.addEventListener("keydown", onKey, true);
+    return () => el.removeEventListener("keydown", onKey, true);
+  }, []);
+
   // Session timer.
   useEffect(() => {
     const id = window.setInterval(() => setSeconds((s) => s + 1), 1000);

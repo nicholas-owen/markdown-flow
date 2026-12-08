@@ -11,7 +11,7 @@ export interface PaneApi {
   /** Softly tint the line the cursor is on (or its twin from the other pane); null clears it. */
   setHighlight: (t: LineTarget | null) => void;
   /** Scroll a heading into view: `line` is its source line, `index` its order among headings. */
-  reveal: (h: { line: number; index: number }) => void;
+  reveal: (h: Place) => void;
   /** What is selected in this pane, block by block, or null when nothing is. */
   selection: () => SelItem[] | null;
   /** Highlight the same text here (or clear with null) while it is selected in the other pane. */
@@ -20,6 +20,15 @@ export interface PaneApi {
   subscribeSelection: (cb: () => void) => () => void;
   /** Called with the block holding this pane's cursor, or null when it has no focus. */
   subscribe: (cb: (t: LineTarget | null) => void) => () => void;
+}
+
+/** Somewhere to jump to: a line of the source, and which heading or note it is. */
+export interface Place {
+  line: number;
+  index: number;
+  note?: { text: string; nth: number };
+  /** Show a note without taking the keyboard from the other pane. */
+  keepFocus?: boolean;
 }
 
 type Which = "source" | "visual";
@@ -143,11 +152,13 @@ export function useScrollSync() {
     [drive, link, mirrorSelection],
   );
 
-  /** Jump to a heading. In Split the source pane leads and the visual pane follows. */
-  const reveal = useCallback((h: { line: number; index: number }) => {
+  /** Jump to a heading or a note. In Split the source pane leads and the visual pane follows. */
+  const reveal = useCallback((h: Place) => {
     if (source.current) {
       active.current = "source";
       source.current.reveal(h);
+      // Once the panes have scrolled together, open the note beside its bubble.
+      if (h.note) window.setTimeout(() => visual.current?.reveal({ ...h, keepFocus: true }), 120);
     } else {
       visual.current?.reveal(h);
     }

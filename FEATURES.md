@@ -1,0 +1,144 @@
+# markdown-flow features
+
+A local-first Markdown editor for Windows, macOS and Linux. Your notes stay ordinary `.md` files on your own disk. For installing it, see the [README](README.md).
+
+Shortcuts below are for Windows and Linux. On macOS use `Cmd` in place of `Ctrl`, and `Option` in place of `Alt`.
+
+- [Writing](#writing)
+- [Diagrams](#diagrams)
+- [Notes](#notes)
+- [Focus mode](#focus-mode)
+- [Finding things](#finding-things)
+- [Files and saving](#files-and-saving)
+- [Linking and properties](#linking-and-properties)
+- [Export](#export)
+- [GitHub repositories](#github-repositories)
+- [Appearance and settings](#appearance-and-settings)
+- [Privacy and updates](#privacy-and-updates)
+
+## Writing
+
+**Three views.** Source (plain Markdown, `Ctrl+1`), Split (both side by side, `Ctrl+2`) and Visual (formatted, `Ctrl+3`). In Split, scrolling, the current line and selected text follow from one pane to the other.
+
+**Your file is left as you wrote it.** Opening a file or switching view never rewrites it. Once you edit in the Visual view, the Markdown is saved in a consistent style, which can change details such as list markers or the spacing of table columns.
+
+**Floating toolbar (Visual).** Select text for headings, bold, italic, strikethrough, code, bulleted and numbered lists, quote and add note.
+
+**Insert menu.** Right-click in either editor, with nothing selected, to insert a table, diagram, code block, divider or note where you clicked. In Visual, the **+** beside an empty line offers the same. `Shift`+right-click gives the usual menu, with Paste and spelling.
+
+**Also supported:** GitHub-style tables and task lists, maths (`$E = mc^2$`), syntax-highlighted code blocks and Mermaid diagrams.
+
+`Ctrl+B`, `Ctrl+I` and `Ctrl+E` make text bold, italic or code in both views. The full list of shortcuts is in **Settings**, under Keyboard shortcuts.
+
+## Diagrams
+
+Diagrams are written as [Mermaid](https://mermaid.js.org) code in a ` ```mermaid ` block, and drawn in the Visual view. Press **Edit** on one to change its code.
+
+### Inserting one
+
+Choose **Diagram** from the insert menu. A short row shows the common types and learns which you use most (kept on your computer). Open it up for all 26, or just type to find one.
+
+| Group | Types |
+| ----- | ----- |
+| Processes and structure | flowchart, sequence, state, class, entity relationship, use case, requirement, architecture, C4, block, swimlane |
+| Planning | Gantt, timeline, kanban, user journey, Git branches |
+| Ideas and trees | mind map, tree view, fishbone |
+| Charts | pie, XY (bar and line), quadrant, radar, Sankey, treemap, Venn |
+
+Several of these are still marked as beta by Mermaid, and may not display in other Markdown viewers.
+
+### Editing by clicking
+
+| Diagram | Colour boxes | Colour connectors | Edit text and connectors |
+| ------- | ------------ | ----------------- | ------------------------ |
+| Flowchart | Yes | Yes | Yes, including shapes and grouping |
+| Swimlane | Yes | Yes | In the code |
+| C4 | Yes (fill and outline) | Yes | In the code |
+| State, class, entity relationship | Yes | No | Yes |
+| Sequence | Participants and their lifelines | No | Yes |
+| Requirement, block, use case | Yes | No | In the code |
+| All others | In the code | In the code | In the code |
+
+- **Click a box or shape** to colour it, and where the table allows, change its text or connect it to another.
+- **Click a connector** to set its text, change its arrow or delete it.
+- **Double-click** to type text in place.
+
+Changes are saved in the diagram's own code. Sequence colours are saved as a style rule at the top of the diagram, which some viewers ignore.
+
+**Icons.** Write `fa:fa-car` in a label (or `fab:fa-github`, `far:fa-user`) for a [Font Awesome Free](https://fontawesome.com/search?ic=free) icon. They work offline and in exports.
+
+**Layout.** In Settings, choose Dagre (curved lines) or ELK (right-angled lines).
+
+**Save as an image.** Press **Edit** on a diagram, then **Export SVG**. The file has a white background and keeps your colours. User journey diagrams, and diagrams with icons, may show blank labels in programs other than a web browser.
+
+## Notes
+
+Notes to yourself, stored as ordinary Markdown comments: `<!-- like this -->`.
+
+- **Add** one from the insert menu, from the toolbar over selected text, or with `Ctrl+Alt+M`.
+- **In Visual** each shows as a speech bubble. Click it to read, change or delete it.
+- **In Source** they are lightly tinted.
+- **The Notes button** on the left rail lists every note in the document. Click one to jump to it and open it.
+
+Notes are left out of exports and the word count, and other Markdown viewers hide them. Anyone who opens the file itself can read them, so don't put anything private in one.
+
+## Focus mode
+
+`Ctrl+Shift+Enter`, or the **Focus** button, gives you one column of formatted text and a quiet bar that fades while you type.
+
+- **Word goal:** set a target and watch the ring fill.
+- **Timer:** how long you have been in focus mode.
+- **Typewriter:** keeps the line you are writing at a steady height.
+- **Dim:** fades everything but the current paragraph.
+
+`Esc` leaves. If a menu or the toolbar is open, the first press closes that.
+
+## Finding things
+
+- **Find and replace** in the current document: `Ctrl+F` and `Ctrl+H` (macOS: `Cmd+F` and `Cmd+Option+F`), with a match-case option.
+- **Search the folder** for text in every note: `Ctrl+Shift+F` (desktop app).
+- **Command palette:** `Ctrl+P` to run any command or jump to a file; type `#` to jump to a heading.
+- **Outline:** the headings of the current document, on the left.
+
+## Files and saving
+
+- Open a single file, or a folder to browse its notes in the side panel.
+- Work on several documents in tabs: `Ctrl+Tab` and `Ctrl+Shift+Tab` move between them.
+- **Autosave** is on by default for saved files, and can be turned off.
+- Open tabs and unsaved text come back after a restart.
+- If a file changes on disk while you have unsaved edits, you choose between the disk version and yours.
+- The installed app can open `.md` and `.markdown` files directly.
+
+## Linking and properties
+
+- **Wiki links:** `[[Note name]]` links to another note in the open folder. `Ctrl`+click one in the Visual view to follow it.
+- **Backlinks:** the panel lists the notes that link to this one.
+- **Properties:** edit the YAML front matter at the top of a note as text, number, checkbox, date and list fields.
+
+## Export
+
+From the **Export** button.
+
+- **PDF** (`Ctrl+Shift+E`): opens the print window; choose to save as PDF.
+- **HTML:** a single page that needs nothing else.
+
+Both use light colours, draw your diagrams, and end with a footer giving the file name, the date and time, and the app version. In PDF the footer is at the foot of every page. Notes and front matter are left out.
+
+## GitHub repositories
+
+In the desktop app, choose **GitHub** in the M menu to sign in and open a repository without cloning it. Sign-in is GitHub's own device login, so markdown-flow never sees your password, and the token is kept in your operating system's credential store. The app can only reach the repositories you install it on.
+
+Repositories open **read-only** for now: you can browse, search and read them. Saving a changed file offers to keep a copy on your computer.
+
+## Appearance and settings
+
+- **Themes:** light, dark or follow your system, from the purple **M** at the top left.
+- **Animated backgrounds:** several to choose from, or none. They start off if your system asks for reduced motion.
+- **Side panel:** `Ctrl+\` shows or hides it.
+- **Settings** (`Ctrl+,`): autosave, diagram layout, updates and the shortcut list.
+
+## Privacy and updates
+
+Your documents stay on your computer. The app contacts GitHub to check for new versions, which you can turn off, and to list and read files if you sign in to open a repository.
+
+When there is a newer version, a bar offers **Update and restart**. On Linux only the AppImage updates itself.

@@ -1,3 +1,4 @@
+import type { Choice } from "./mermaidRelations";
 import type { NodeStyle, StyleChange } from "./mermaidStyle";
 import { SHAPE_KINDS, ShapeKey } from "./mermaidText";
 
@@ -10,6 +11,11 @@ const FILLS = [
 const OUTLINES = ["#e03131", "#e8590c", "#f08c00", "#2f9e44", "#1971c2", "#7048e8", "#495057"];
 
 export type Kind = "shape" | "group" | "link";
+/**
+ * "full" is a flowchart. "colour" and "c4" offer only colours (C4 without border thickness or
+ * dashes). "edit" and "sequence" add text, connecting and arrow kinds; "sequence" also colours lifelines.
+ */
+export type Mode = "full" | "colour" | "c4" | "edit" | "sequence";
 
 /** Small drawings of each shape for the picker's buttons. */
 const ICONS: Record<ShapeKey, string> = {
@@ -28,7 +34,7 @@ const ICONS: Record<ShapeKey, string> = {
 export interface NodePalette {
   el: HTMLDivElement;
   /** `kind` decides what is offered: a shape, a box around shapes, or a connector (no fill). */
-  open(id: string, style: NodeStyle, at: { x: number; y: number }, kind?: Kind, text?: string): void;
+  open(id: string, style: NodeStyle, at: { x: number; y: number }, kind?: Kind, text?: string, mode?: Mode): void;
   update(current: NodeStyle): void;
   close(): void;
   readonly openId: string | null;
@@ -44,8 +50,12 @@ export function createNodePalette(
     ungroup: (id: string) => void;
     reshape: (id: string, shape: ShapeKey) => void;
     shapeOf: (id: string) => ShapeKey | null;
-    /** New text for a connector, or a new title for a box. */
+    /** New text for a connector or a box. */
     rename: (id: string, text: string) => void;
+    swap: (id: string) => void;
+    /** The lists of arrow kinds for a connector, and picking from list number `which`. */
+    choices: (id: string) => Choice[];
+    choose: (id: string, which: number, value: string) => void;
   },
 ): NodePalette {
   const el = document.createElement("div");
@@ -55,7 +65,7 @@ export function createNodePalette(
   el.hidden = true;
   let openId: string | null = null;
 
-  const row = (label: string, key: "fill" | "stroke", colours: string[]) => {
+  const row = (label: string, key: "fill" | "stroke" | "lifeline", colours: string[]) => {
     const r = document.createElement("div");
     r.className = "dp-row";
     const name = document.createElement("span");
@@ -84,7 +94,7 @@ export function createNodePalette(
   };
   // Border thickness and dashes.
   const border = document.createElement("div");
-  border.className = "dp-row";
+  border.className = "dp-row dp-border";
   const name = document.createElement("span");
   name.className = "dp-label";
   name.textContent = "Border";
@@ -111,6 +121,7 @@ export function createNodePalette(
     b.type = "button";
     b.className = "dp-action";
     b.dataset.for = kinds;
+    b.dataset.label = label;
     b.textContent = label;
     b.addEventListener("click", () => { const id = openId; if (id) { close(); run(id); } });
     return b;
@@ -138,12 +149,32 @@ export function createNodePalette(
   input.addEventListener("change", apply);
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); apply(); } });
 
+  const arrows = document.createElement("div");
+  arrows.className = "dp-arrows";
+  const showChoices = (id: string) => {
+    const lists = actions.choices(id);
+    el.toggleAttribute("data-er", lists.length > 1); // entity ends are set one by one, not swapped
+    arrows.replaceChildren(...lists.map((choice, which) => {
+      const r = document.createElement("label");
+      r.className = "dp-row";
+      const label = document.createElement("span");
+      label.className = "dp-label";
+      label.textContent = choice.label;
+      const select = document.createElement("select");
+      select.append(...choice.options.map(([value, name]) => new Option(name, value)));
+      select.value = choice.value;
+      select.addEventListener("change", () => { if (openId) actions.choose(openId, which, select.value); });
+      r.append(label, select);
+      return r;
+    }));
+  };
+
   // The actions share one line along the bottom; only those for the current kind show.
   const buttons = document.createElement("div");
   buttons.className = "dp-actions";
   buttons.append(
     act("Connect to…", "shape group", actions.connect), act("Group…", "shape", actions.group),
-    act("Remove box", "group", actions.ungroup), act("Delete connector", "link", actions.remove),
+    act("Remove box", "group", actions.ungroup), act("Swap ends", "link", actions.swap), act("Delete connector", "link", actions.remove),
   );
 
   // Which shape it is drawn as (shapes only).
@@ -171,7 +202,7 @@ export function createNodePalette(
   }
 
   el.append(
-    shapes, textRow, row("Fill", "fill", FILLS), row("Outline", "stroke", OUTLINES), border, buttons,
+    shapes, textRow, arrows, row("Fill", "fill", FILLS), row("Outline", "stroke", OUTLINES), border, row("Lifeline", "lifeline", OUTLINES), buttons,
   );
 
   const update = (next: NodeStyle) => {
@@ -180,7 +211,7 @@ export function createNodePalette(
       b.setAttribute("aria-pressed", String(!!next[b.dataset.prop as "stroke-width" | "stroke-dasharray"]));
     });
     el.querySelectorAll<HTMLButtonElement>(".dp-swatch").forEach((b) => {
-      const now = current[b.dataset.key as "fill" | "stroke"] ?? "";
+      const now = current[b.dataset.key as "fill" | "stroke" | "lifeline"] ?? "";
       b.setAttribute("aria-pressed", String(now.toLowerCase() === b.dataset.value));
     });
   };
@@ -206,15 +237,19 @@ export function createNodePalette(
     update,
     close,
     get openId() { return openId; },
-    open(id, style, at, kind = "shape", text = "") {
+    open(id, style, at, kind = "shape", text = "", mode = "full") {
       apply(); // anything typed for the previous connector
-      textFor = kind === "shape" ? null : id;
+      textFor = kind === "shape" && mode === "full" ? null : id;
       textName.textContent = kind === "group" ? "Title" : "Text";
       shown = text;
       input.value = text;
       openId = id;
       el.dataset.kind = kind;
-      if (kind === "shape") markShape(actions.shapeOf(id));
+      el.dataset.mode = mode;
+      if (kind === "shape" && mode === "full") markShape(actions.shapeOf(id));
+      el.removeAttribute("data-er");
+      if (kind === "link" && (mode === "edit" || mode === "sequence")) showChoices(id);
+      else arrows.replaceChildren();
       el.setAttribute("aria-label", kind === "link" ? "Connector style" : kind === "group" ? "Box style" : "Shape style");
       el.querySelectorAll<HTMLElement>(".dp-label").forEach((l) => {
         if (l.dataset.link) l.textContent = kind === "link" ? l.dataset.link : l.dataset.shape ?? "";

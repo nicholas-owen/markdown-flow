@@ -17,6 +17,7 @@ import { sourceFindField, sourceFindTarget } from "../find/sourceFind";
 import { formatKeymap } from "./sourceFormat";
 import { insertMarkdown } from "./sourceInsert";
 import InsertMenu from "./InsertMenu";
+import { noteTint } from "./sourceNotes";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, ensureSyntaxTree, syntaxHighlighting } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
@@ -72,6 +73,7 @@ const theme = EditorView.theme({
   "&:not(.cm-focused) .cm-selectionBackground": { backgroundColor: "transparent !important" },
   "&:not(.cm-focused) .cm-activeLine, &:not(.cm-focused) .cm-activeLineGutter": { backgroundColor: "transparent" },
   ".cm-cursor": { borderLeftColor: "var(--accent)" },
+  ".cm-note": { backgroundColor: "color-mix(in srgb, var(--accent) 16%, transparent)", borderRadius: "4px", boxDecorationBreak: "clone", padding: "1px 0" },
 });
 
 const highlight = HighlightStyle.define([
@@ -131,6 +133,7 @@ export default function SourceEditor({ value, onChange, registerApi }: Props) {
           theme,
           mirrorField,
           lineMarkField,
+          noteTint,
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current(u.state.doc.toString());
             if (u.selectionSet || u.docChanged || u.focusChanged) { emitSoon(); emitSelSoon(); }
@@ -268,7 +271,7 @@ export default function SourceEditor({ value, onChange, registerApi }: Props) {
           const v = view.current;
           if (!v) return null;
           const pos = v.posAtCoords({ x, y }, false);
-          return (what) => insertMarkdown(v, what, pos);
+          return (what, diagram) => insertMarkdown(v, what, pos, diagram);
         }}
       />
     </>

@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { formatKeys } from "../commands/keys";
 import { Box, placeBubble } from "./toolbarPlace";
+import { insertNote } from "./noteView";
+import DiagramPicker, { PickerPlace } from "./DiagramPicker";
 import {
   Formats, formatsAt, hasFormattableSelection, insertBlock, Insert, Level, onEmptyLine,
   setLevel, toggleInline, toggleList, toggleQuote,
@@ -20,6 +22,7 @@ const INSERTS: { what: Insert; label: string }[] = [
   { what: "diagram", label: "Mermaid diagram" },
   { what: "code", label: "Code block" },
   { what: "divider", label: "Divider" },
+  { what: "note", label: "Note" },
 ];
 
 const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{children}</svg>;
@@ -35,6 +38,7 @@ type Place =
 export default function FloatingToolbar({ getView }: { getView: () => EditorView | null }) {
   const [place, setPlace] = useState<Place | null>(null);
   const [menu, setMenu] = useState(false);
+  const [diagrams, setDiagrams] = useState<PickerPlace | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   // While the mouse is selecting, stay out of its way.
   const dragging = useRef(false);
@@ -90,6 +94,8 @@ export default function FloatingToolbar({ getView }: { getView: () => EditorView
     const changed = () => { setMenu(false); refresh(); };
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || !bar.current) return;
+      // The "+" beside an empty line is not something to close first, unless its list is open.
+      if (bar.current.classList.contains("ft-line") && !bar.current.querySelector(".ft-menu")) return;
       const sel = getViewRef.current()?.state.selection;
       if (sel) dismissed.current = `${sel.from}:${sel.to}`;
       e.preventDefault(); // so Escape does not also leave focus mode
@@ -141,7 +147,7 @@ export default function FloatingToolbar({ getView }: { getView: () => EditorView
     }
   }, [place, menu]);
 
-  if (!place) return null;
+  if (!place && !diagrams) return null;
 
   const act = (run: (view: EditorView) => void) => {
     const view = getViewRef.current();
@@ -151,6 +157,17 @@ export default function FloatingToolbar({ getView }: { getView: () => EditorView
     setMenu(false);
     refresh();
   };
+
+  if (diagrams) {
+    return (
+      <DiagramPicker
+        place={diagrams}
+        onPick={(type) => { setDiagrams(null); act((v) => insertBlock(v, "diagram", undefined, type.code)); }}
+        onClose={() => setDiagrams(null)}
+      />
+    );
+  }
+  if (!place) return null;
 
   const button = (label: string, on: boolean, run: (view: EditorView) => void, content: ReactNode, keys?: string) => (
     <button
@@ -177,7 +194,16 @@ export default function FloatingToolbar({ getView }: { getView: () => EditorView
         {menu && (
           <div className="ft-menu" role="menu">
             {INSERTS.map((i) => (
-              <button key={i.what} type="button" role="menuitem" onClick={() => act((v) => insertBlock(v, i.what))}>{i.label}</button>
+              <button key={i.what} type="button" role="menuitem" onClick={() => {
+                const { what } = i;
+                // Not through act(), which would take the focus back from the note's box.
+                if (what === "note") { setMenu(false); setPlace(null); const v = getViewRef.current(); if (v) insertNote(v); return; }
+                if (what !== "diagram") return act((v) => insertBlock(v, what));
+                const pane = getViewRef.current()?.dom.closest(".visual-host")?.getBoundingClientRect();
+                const at = bar.current?.getBoundingClientRect();
+                setMenu(false);
+                if (pane && at) setDiagrams({ x: at.left, y: at.bottom + 4, pane });
+              }}>{i.label}</button>
             ))}
           </div>
         )}
@@ -185,6 +211,16 @@ export default function FloatingToolbar({ getView }: { getView: () => EditorView
       document.body,
     );
   }
+
+  const note = (
+    <button type="button" className="ft-btn" aria-label="Add note" title="Add note" onClick={() => {
+      const v = getViewRef.current();
+      setPlace(null);
+      if (v) insertNote(v);
+    }}>
+      <Icon><path d="M3 4h14v10H9l-4 3v-3H3zM10 6.5v5M7.5 9h5" /></Icon>
+    </button>
+  );
 
   const f = place.formats;
   return createPortal(
@@ -217,6 +253,8 @@ export default function FloatingToolbar({ getView }: { getView: () => EditorView
           {button("Quote", f.quote, toggleQuote, <Icon><path d="M4 4v12M8 6h9M8 10h9M8 14h6" /></Icon>)}
         </>
       )}
+      <span className="ft-sep" />
+      {note}
     </div>,
     document.body,
   );

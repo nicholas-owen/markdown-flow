@@ -1,3 +1,4 @@
+import { insertMarkdown } from "../editor/sourceInsert";
 import { StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView } from "@codemirror/view";
 import { FindTarget, firstFrom, matchesIn, Range, Result } from "./find";
@@ -66,6 +67,9 @@ export function sourceFindTarget(view: EditorView): FindTarget {
       if (!f.ranges.length) return result();
       view.dispatch({ changes: f.ranges.map((r) => ({ from: r.from, to: r.to, insert: text })), userEvent: "input.replace.all" });
       return result();
+    },
+    addNote() {
+      insertMarkdown(view, "note");
     },
     close() {
       view.dispatch({ effects: setFound.of(NONE) });

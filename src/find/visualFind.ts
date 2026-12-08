@@ -1,3 +1,4 @@
+import { insertNote } from "../editor/noteView";
 import { Plugin, PluginKey, TextSelection, type EditorState } from "@milkdown/kit/prose/state";
 import type { Node } from "@milkdown/kit/prose/model";
 import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
@@ -95,6 +96,10 @@ export function visualFindTarget(getView: () => EditorView | null, host: () => H
       [...f.ranges].reverse().forEach((r) => tr.insertText(text, r.from, r.to));
       view.dispatch(tr);
       return result();
+    },
+    addNote() {
+      const v = getView();
+      if (v?.editable) insertNote(v);
     },
     close() {
       const view = getView();

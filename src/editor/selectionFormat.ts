@@ -5,6 +5,7 @@
 import { lift, setBlockType, toggleMark, wrapIn } from "@milkdown/kit/prose/commands";
 import { liftListItem, wrapInList } from "@milkdown/kit/prose/schema-list";
 import type { Node } from "@milkdown/kit/prose/model";
+import { FLOWCHART } from "./diagramTypes";
 import { Selection, TextSelection, type EditorState, type Transaction } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
@@ -107,12 +108,14 @@ export function onEmptyLine(state: EditorState): boolean {
   return empty && $from.depth === 1 && $from.parent.type.name === "paragraph" && $from.parent.content.size === 0;
 }
 
-export type Insert = "table" | "diagram" | "code" | "divider";
+export type Insert = "table" | "diagram" | "code" | "divider" | "note";
+/** A note goes among the text rather than between blocks, so the editors add it their own way. */
+export type BlockInsert = Exclude<Insert, "note">;
 
-/** What a new diagram starts as: something to edit, in either editor. */
-export const STARTER_DIAGRAM = "flowchart TD\n    A[Start] --> B[Next step]";
+/** What a new diagram starts as unless another type is chosen. */
+export const STARTER_DIAGRAM = FLOWCHART.code;
 
-function block(state: EditorState, what: Insert): Node {
+function block(state: EditorState, what: BlockInsert, diagram: string): Node {
   const { nodes } = state.schema;
   if (what === "divider") return nodes.hr.create();
   if (what === "code") return nodes.code_block.create();
@@ -120,8 +123,8 @@ function block(state: EditorState, what: Insert): Node {
     // Until a document has its first diagram, the diagram drawing is not loaded: write the
     // code block, and the editor reloads around it.
     return nodes.diagram
-      ? nodes.diagram.create({ value: STARTER_DIAGRAM })
-      : nodes.code_block.create({ language: "mermaid" }, state.schema.text(STARTER_DIAGRAM));
+      ? nodes.diagram.create({ value: diagram })
+      : nodes.code_block.create({ language: "mermaid" }, state.schema.text(diagram));
   }
   // Three columns: a heading row and two rows to fill in.
   const cells = (type: "table_header" | "table_cell") => [0, 1, 2].map(() => nodes[type].createAndFill()!);
@@ -136,7 +139,7 @@ function block(state: EditorState, what: Insert): Node {
  * Puts a table, diagram, code block or divider at `pos`: on that line if it is empty, otherwise
  * after the block there. The cursor ends up ready to carry on.
  */
-export function insertBlock(view: EditorView, what: Insert, pos: number = view.state.selection.from): void {
+export function insertBlock(view: EditorView, what: BlockInsert, pos: number = view.state.selection.from, diagram = STARTER_DIAGRAM): void {
   const { state } = view;
   const $pos = state.doc.resolve(Math.max(0, Math.min(pos, state.doc.content.size)));
   // Positions around the top-level block at `pos`; between two blocks, both are `pos`.
@@ -147,7 +150,7 @@ export function insertBlock(view: EditorView, what: Insert, pos: number = view.s
     const current = $pos.node(1);
     if (!(current.type.name === "paragraph" && current.content.size === 0)) from = to;
   }
-  const node = block(state, what);
+  const node = block(state, what, diagram);
   const atEnd = to === state.doc.content.size;
   let tr: Transaction;
   if (from < to) {

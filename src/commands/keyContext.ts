@@ -23,7 +23,7 @@ export function keyContext(target: EventTarget | null, doc: Document = document)
 export function shortcutAllowed(id: string, context: KeyContext): boolean {
   if (context === "dialog") return false;
   if (context === "palette") return PALETTE.has(id);
-  if (context === "field") return !LAYOUT.has(id);
+  if (context === "field") return !LAYOUT.has(id) && id !== "edit.note";
   return true;
 }
 

@@ -2,13 +2,17 @@
 import { $view } from "@milkdown/kit/utils";
 import { diagram, diagramSchema, mermaidConfigCtx } from "@milkdown/plugin-diagram";
 import { getDiagramLayout } from "./diagramLayout";
+import { exportSvg } from "../export/diagramFile";
 import { flowchartEdgeIds, flowchartEdges, flowchartGroups, renderMermaid } from "../export/renderDiagram";
 import { getShape, getShapeText, setShape, setShapeText } from "./mermaidText";
 import type { ShapeKey } from "./mermaidText";
 import { createGroup, getGroupTitle, removeGroup, setGroupTitle } from "./mermaidGroups";
 import { addLink, deleteLink, getLinkText, setLinkText } from "./mermaidLinks";
-import { getLinkStyle, getNodeStyle, isFlowchart, nodeIdFromElementId, setLinkStyle, setNodeStyle, subgraphIdFromElementId, subgraphIds } from "./mermaidStyle";
+import { getLinkStyle, getNodeStyle, isFlowchart, nodeIdFromElementId, setLinkStyle, setNodeStyle, subgraphIdFromElementId, subgraphIds, type StyleChange } from "./mermaidStyle";
 import { createNodePalette } from "./nodePalette";
+import { addRelation, arrowChoices, deleteRelation, editType, getLabel, listLinks, setArrow, setLabel, setRelationText, swapEnds } from "./mermaidRelations";
+import { canColour, getActorStyle, setActorStyle } from "./mermaidSequenceStyle";
+import { boxName, c4Relations, colourType, getC4BoxStyle, getC4LinkStyle, labelInside, setC4BoxStyle, setC4LinkStyle, type ColourType } from "./mermaidColour";
 import type { Node as PmNode } from "@milkdown/kit/prose/model";
 import type { EditorView, NodeView } from "@milkdown/kit/prose/view";
 
@@ -52,11 +56,37 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
   err.className = "diagram-err";
   err.setAttribute("role", "status");
 
+  // Under the source, while it is open: save this diagram as an image file.
+  const foot = document.createElement("div");
+  foot.className = "diagram-foot";
+  foot.hidden = true;
+  const saved = document.createElement("span");
+  saved.setAttribute("role", "status");
+  const save = document.createElement("button");
+  save.type = "button";
+  save.textContent = "Export SVG";
+  foot.append(saved, save);
+  save.addEventListener("click", async () => {
+    saved.textContent = "";
+    try {
+      const where = await exportSvg(node.attrs.value ?? "");
+      if (where) saved.textContent = `Saved ${where}`;
+    } catch (e) {
+      saved.textContent = `Not saved: ${String((e as Error).message ?? e).split("\n")[0]}`;
+    }
+  });
+
   // Clicking a flowchart shape or connector offers colours, saved as `style` or `linkStyle` lines.
   // A connector's picker id is "link:<number>".
   const linkNumber = (id: string) => (id.startsWith("link:") ? Number(id.slice(5)) : null);
   const styleOf = (code: string, id: string) => {
     const n = linkNumber(id);
+    if (colourType(code) === "c4") {
+      if (n === null) return getC4BoxStyle(code, id);
+      const rel = c4Relations(code)[n];
+      return rel ? getC4LinkStyle(code, rel.from, rel.to) : {};
+    }
+    if (editType(code) === "sequence") return n === null ? getActorStyle(code, id) : {};
     return n === null ? getNodeStyle(code, id) : getLinkStyle(code, n);
   };
   const setCode = (value: string) => {
@@ -95,6 +125,8 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
     const n = linkNumber(id);
     if (n === null) return;
     const code: string = node.attrs.value ?? "";
+    const type = editType(code);
+    if (type) { apply((c) => deleteRelation(type, c, n)); return; }
     const next = deleteLink(code, n);
     let ok = false;
     if (next !== null) {
@@ -114,6 +146,8 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
   const textOf = (id: string) => {
     const code: string = node.attrs.value ?? "";
     const kind = kindOf(id);
+    const type = editType(code);
+    if (type) return kind === "link" ? listLinks(type, code)[linkNumber(id)!]?.text ?? "" : getLabel(type, code, id);
     return kind === "link" ? getLinkText(code, linkNumber(id)!) : kind === "group" ? getGroupTitle(code, id) : "";
   };
 
@@ -204,7 +238,10 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
   };
 
   const rename = (id: string, text: string) => {
-    if (linkNumber(id) !== null) void renameLink(id, text);
+    const type = editType(node.attrs.value ?? "");
+    const n = linkNumber(id);
+    if (type) apply((code) => (n === null ? setLabel(type, code, id, text) : setRelationText(type, code, n, text)), id);
+    else if (n !== null) void renameLink(id, text);
     else setCode(setGroupTitle(node.attrs.value ?? "", id, text));
   };
 
@@ -217,28 +254,86 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
     );
   };
 
-  const palette = createNodePalette((id, change) => {
-    const pos = getPos();
-    if (pos == null) return;
-    const n = linkNumber(id);
-    const code: string = node.attrs.value ?? "";
-    const value = n === null ? setNodeStyle(code, id, change) : setLinkStyle(code, n, change);
-    view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, value }));
-    palette.update(styleOf(value, id));
-  }, { reshape, shapeOf: (id) => getShape(node.attrs.value ?? "", id), connect: startConnecting, group: startGrouping, remove: (id) => void removeLink(id), ungroup, rename });
+  /** The boxes in a drawing, to check that a change added or lost none. */
+  const boxesIn = (code: string, svg: string) => {
+    const drawing = new DOMParser().parseFromString(svg, "text/html");
+    const type = colourType(code);
+    // Sequence participants must also keep their order.
+    if (!type) return [...drawing.querySelectorAll('[data-et="participant"]')].map((g) => g.getAttribute("data-id")).join("|");
+    return [...drawing.querySelectorAll("g.node, g.cluster")].map((g) => boxName(type, g.id)).filter(Boolean).sort().join("|");
+  };
 
-  dom.append(bar, hint, picker, out, src, err, palette.el);
+  // Outside flowcharts a change is drawn before it is kept, which catches names Mermaid cannot
+  // take. One at a time, so a second click builds on the first.
+  let queue: Promise<void> = Promise.resolve();
+  const apply = (make: (code: string) => string, id?: string) => {
+    queue = queue.then(async () => {
+      const code: string = node.attrs.value ?? "";
+      const next = make(code);
+      if (next === code) return;
+      let ok = false;
+      try { ok = boxesIn(code, await renderSvg(code)) === boxesIn(next, await renderSvg(next)); } catch { ok = false; }
+      if (!ok) err.textContent = "That can't be changed from here. Use Edit to change it in the code.";
+      else if (node.attrs.value === code) {
+        err.textContent = "";
+        setCode(next);
+        if (id && palette.openId === id) palette.update(styleOf(next, id));
+      }
+    });
+  };
+  const recolour = (id: string, change: StyleChange) => apply((code) => {
+    const n = linkNumber(id);
+    if (editType(code) === "sequence") {
+      const next = setActorStyle(code, id, change);
+      if (next === null) err.textContent = canColour(id) ? "This diagram's own themeCSS can't be changed from here. Use Edit to style it." : "That can't be coloured from here.";
+      return next ?? code;
+    }
+    if (colourType(code) !== "c4") return n === null ? setNodeStyle(code, id, change, labelInside(code, id)) : setLinkStyle(code, n, change);
+    if (n === null) return setC4BoxStyle(code, id, change);
+    const rel = c4Relations(code)[n];
+    return rel ? setC4LinkStyle(code, rel.from, rel.to, change) : code;
+  }, id);
+
+  const palette = createNodePalette((id, change) => {
+    const code: string = node.attrs.value ?? "";
+    if (!isFlowchart(code)) { recolour(id, change); return; }
+    const n = linkNumber(id);
+    const value = n === null ? setNodeStyle(code, id, change) : setLinkStyle(code, n, change);
+    setCode(value);
+    palette.update(styleOf(value, id));
+  }, {
+    reshape, shapeOf: (id) => getShape(node.attrs.value ?? "", id), connect: startConnecting, group: startGrouping, remove: (id) => void removeLink(id), ungroup, rename,
+    swap: (id) => {
+      const type = editType(node.attrs.value ?? "");
+      if (type) apply((code) => swapEnds(type, code, linkNumber(id)!));
+    },
+    choices: (id) => {
+      const type = editType(node.attrs.value ?? "");
+      return type ? arrowChoices(type, node.attrs.value ?? "", linkNumber(id)!) : [];
+    },
+    choose: (id, which, value) => {
+      const type = editType(node.attrs.value ?? "");
+      if (type) apply((code) => setArrow(type, code, linkNumber(id)!, which, value));
+    },
+  });
+
+  dom.append(bar, hint, picker, out, src, foot, err, palette.el);
 
   const shapeAt = (target: EventTarget | null) => {
     // A connector (its wide invisible hit line, or its label).
     const link = target instanceof Element ? target.closest("[data-link]") : null;
     if (link && out.contains(link)) return view.editable ? { g: link, id: `link:${link.getAttribute("data-link")}` } : null;
+    // In the other diagrams that can be coloured, the boxes are tagged with their names.
+    if (!isFlowchart(node.attrs.value ?? "")) {
+      const box = target instanceof Element ? target.closest("[data-box]") : null;
+      return box && out.contains(box) && view.editable ? { g: box, id: box.getAttribute("data-box")! } : null;
+    }
     // A shape, or else the group (subgraph) box it was clicked in.
     const g = target instanceof Element ? target.closest("g.node") ?? target.closest("g.cluster") : null;
     const id = !g || !out.contains(g) ? null
       : g.classList.contains("cluster") ? subgraphIdFromElementId(g.id, node.attrs.value ?? "")
       : nodeIdFromElementId(g.id);
-    return g && id && view.editable && isFlowchart(node.attrs.value ?? "") ? { g, id } : null;
+    return g && id && view.editable ? { g, id } : null;
   };
   const pickShape = (target: EventTarget | null) => {
     const hit = shapeAt(target);
@@ -253,13 +348,18 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
       if (linkNumber(hit.id) !== null) return false; // a connector cannot be an end
       const from = connectFrom;
       stopConnecting();
-      setCode(addLink(node.attrs.value ?? "", from, hit.id));
+      const type = editType(node.attrs.value ?? "");
+      if (type) apply((code) => addRelation(type, code, from, hit.id));
+      else setCode(addLink(node.attrs.value ?? "", from, hit.id));
       return true;
     }
     err.textContent = ""; // an earlier message no longer applies
     const box = hit.g.getBoundingClientRect();
     const frame = dom.getBoundingClientRect();
-    palette.open(hit.id, styleOf(node.attrs.value ?? "", hit.id), { x: box.left - frame.left + box.width / 2, y: box.bottom - frame.top }, kindOf(hit.id), textOf(hit.id));
+    const code: string = node.attrs.value ?? "";
+    const type = editType(code);
+    const mode = isFlowchart(code) ? "full" : type === "sequence" ? "sequence" : type ? "edit" : colourType(code) === "c4" ? "c4" : "colour";
+    palette.open(hit.id, styleOf(code, hit.id), { x: box.left - frame.left + box.width / 2, y: box.bottom - frame.top }, kindOf(hit.id), textOf(hit.id), mode);
     return true;
   };
   // Double-click (or F2) on a shape, box or connector label types straight onto it.
@@ -279,7 +379,7 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
     typing.hidden = true;
     if (!keep || typing.value === before) return;
     const kind = kindOf(id);
-    if (kind !== "shape") { rename(id, typing.value); return; }
+    if (kind !== "shape" || !isFlowchart(node.attrs.value ?? "")) { rename(id, typing.value); return; }
     const code: string = node.attrs.value ?? "";
     const next = setShapeText(code, id, typing.value);
     // Ask Mermaid to read the result before keeping it.
@@ -290,11 +390,12 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
   };
   const startTyping = (target: EventTarget | null) => {
     const hit = shapeAt(target);
-    if (!hit || connectFrom !== null || picked) return false;
+    const flowchart = isFlowchart(node.attrs.value ?? "");
+    if (!hit || connectFrom !== null || picked || !(flowchart || editType(node.attrs.value ?? ""))) return false;
     palette.close();
     typingFor = hit.id;
     const kind = kindOf(hit.id);
-    before = kind === "shape" ? getShapeText(node.attrs.value ?? "", hit.id) : textOf(hit.id);
+    before = kind === "shape" && flowchart ? getShapeText(node.attrs.value ?? "", hit.id) : textOf(hit.id);
     typing.value = before;
     typing.setAttribute("aria-label", kind === "link" ? "Connector text" : kind === "group" ? "Box title" : "Shape text");
     // Over the shape; for a box, over its title at the top.
@@ -325,6 +426,78 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
     } else if (e.key === "Escape") palette.close();
   });
 
+  const asButton = (el: Element, label?: string) => {
+    el.setAttribute("tabindex", "0");
+    el.setAttribute("role", "button");
+    if (label) el.setAttribute("aria-label", label);
+  };
+  /** A wide invisible copy of a thin connector, to click on. */
+  const addHit = (line: Element, d: string, n: number) => {
+    const hit = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    hit.setAttribute("d", d);
+    hit.setAttribute("class", "link-hit");
+    hit.setAttribute("data-link", String(n));
+    asButton(hit, `Connector ${n + 1}`);
+    line.after(hit);
+  };
+
+  /** State, class and entity connectors are numbered in their ids, in the order written. */
+  const markRelations = (type: "state" | "class" | "er", code: string) => {
+    const wanted = type === "state" ? /^edge(\d+)$/ : /^id_.*_(\d+)$/;
+    const numberOf = (el: Element) => wanted.exec((el.getAttribute("data-id") ?? "").replace(/^mf-mmd-\d+-/, ""))?.[1];
+    const lines = [...out.querySelectorAll("path[data-id]")].filter((p) => numberOf(p) !== undefined)
+      .sort((a, b) => Number(numberOf(a)) - Number(numberOf(b)));
+    if (lines.length !== listLinks(type, code).length) return; // written in a way not followed here
+    const ids = lines.map((l) => l.getAttribute("data-id"));
+    lines.forEach((line, n) => addHit(line, line.getAttribute("d") ?? "", n));
+    out.querySelectorAll("g.edgeLabel g.label[data-id]").forEach((label) => {
+      const n = ids.indexOf(label.getAttribute("data-id"));
+      if (n >= 0 && label.textContent?.trim()) label.closest("g.edgeLabel")?.setAttribute("data-link", String(n));
+    });
+  };
+
+  const markSequence = (code: string) => {
+    const mark = (el: Element | null, name: string | null) => {
+      if (!el || !name || el.closest("[data-box]")) return;
+      el.setAttribute("data-box", name);
+      asButton(el);
+    };
+    out.querySelectorAll('[data-et="participant"]').forEach((g) => mark(g, g.getAttribute("data-id")));
+    // The repeated boxes along the bottom.
+    out.querySelectorAll("rect.actor[name]").forEach((r) => mark(r.parentElement?.tagName === "g" ? r.parentElement : r, r.getAttribute("name")));
+    out.querySelectorAll("g.actor-man[name]").forEach((g) => mark(g, g.getAttribute("name")));
+    const lines = [...out.querySelectorAll('[data-et="message"]')];
+    if (lines.length !== listLinks("sequence", code).length) return;
+    lines.forEach((line, n) => {
+      for (let text = line.previousElementSibling; text?.classList.contains("messageText"); text = text.previousElementSibling) text.setAttribute("data-link", String(n));
+      const at = (a: string) => line.getAttribute(a) ?? "0";
+      addHit(line, line.getAttribute("d") ?? `M${at("x1")},${at("y1")} L${at("x2")},${at("y2")}`, n);
+    });
+  };
+
+  /** Makes the boxes of the other diagram types clickable, and the connectors that can be changed. */
+  const markColourable = async (type: ColourType, code: string, mine: number) => {
+    out.querySelectorAll("g.node, g.cluster").forEach((g) => {
+      const name = g.classList.contains("cluster")
+        ? type === "swimlane" ? subgraphIdFromElementId(g.id, code) : null
+        : boxName(type, g.id);
+      if (!name) return;
+      g.setAttribute("data-box", name);
+      asButton(g);
+    });
+    if (type === "swimlane") await markConnectors(code, mine);
+    if (type === "state" || type === "class" || type === "er") markRelations(type, code);
+    if (type !== "c4") return;
+    // C4 draws its connectors in the order written, each followed by its text.
+    const lines = [...out.querySelectorAll<SVGElement>("line[marker-end], path[marker-end]")];
+    if (lines.length !== c4Relations(code).length) return;
+    lines.forEach((line, n) => {
+      for (let next = line.nextElementSibling; next?.tagName === "text"; next = next.nextElementSibling) next.setAttribute("data-link", String(n));
+      const at = (a: string) => line.getAttribute(a) ?? "0";
+      addHit(line, line.getAttribute("d") ?? `M${at("x1")},${at("y1")} L${at("x2")},${at("y2")}`, n);
+    });
+  };
+
   /** Tags each drawn connector with its linkStyle number and gives thin lines a wider target. */
   const markConnectors = async (code: string, mine: number) => {
     let ids: string[];
@@ -332,15 +505,7 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
     if (mine !== token) return;
     out.querySelectorAll<SVGPathElement>("path.flowchart-link").forEach((path) => {
       const n = ids.indexOf(path.getAttribute("data-id") ?? "");
-      if (n < 0) return;
-      const hit = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      hit.setAttribute("d", path.getAttribute("d") ?? "");
-      hit.setAttribute("class", "link-hit");
-      hit.setAttribute("data-link", String(n));
-      hit.setAttribute("tabindex", "0");
-      hit.setAttribute("role", "button");
-      hit.setAttribute("aria-label", `Connector ${n + 1}`);
-      path.after(hit);
+      if (n >= 0) addHit(path, path.getAttribute("d") ?? "", n);
     });
     out.querySelectorAll("g.edgeLabel g.label[data-id]").forEach((label) => {
       const n = ids.indexOf(label.getAttribute("data-id") ?? "");
@@ -370,6 +535,9 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
       }
       out.classList.toggle("colourable", isFlowchart(code));
       if (isFlowchart(code)) await markConnectors(code, mine);
+      const type = colourType(code);
+      if (type) await markColourable(type, code, mine);
+      else if (editType(code) === "sequence") markSequence(code);
       err.textContent = "";
       dom.classList.remove("bad");
     } catch (e) {
@@ -382,6 +550,8 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
 
   edit.addEventListener("click", () => {
     src.hidden = !src.hidden;
+    foot.hidden = src.hidden;
+    saved.textContent = "";
     edit.textContent = src.hidden ? "Edit" : "Done";
     edit.setAttribute("aria-expanded", String(!src.hidden));
     if (!src.hidden) src.focus();
@@ -405,7 +575,7 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
     },
     selectNode() { dom.classList.add("selected"); },
     deselectNode() { dom.classList.remove("selected"); },
-    stopEvent: (e) => e.target instanceof Element && (!!e.target.closest(".diagram-bar, .diagram-src, .diagram-palette, .diagram-grouping, .diagram-label-input") || !!shapeAt(e.target)),
+    stopEvent: (e) => e.target instanceof Element && (!!e.target.closest(".diagram-bar, .diagram-foot, .diagram-src, .diagram-palette, .diagram-grouping, .diagram-label-input") || !!shapeAt(e.target)),
     ignoreMutation: () => true,
     destroy() { token++; window.clearTimeout(timer); palette.close(); stopConnecting(); stopGrouping(); },
   };

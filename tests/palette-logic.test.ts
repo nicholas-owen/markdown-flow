@@ -99,6 +99,12 @@ describe("HTML export", () => {
     expect(html).toContain('<div class="diagram"><svg>ok</svg></div>');
     expect(html).toContain("language-js"); // other code blocks untouched
   });
+  it("hands the diagram over exactly as written", async () => {
+    const code = `classDiagram\n  Animal <|-- Dog : "a & b" -> 'c' &lt; &#60;\n`;
+    const seen: string[] = [];
+    await markdownToHtml("```mermaid\n" + code + "```\n", { renderDiagram: async (c) => { seen.push(c); return "<svg/>"; } });
+    expect(seen).toEqual([code]);
+  });
   it("keeps a diagram as source when it cannot be drawn", async () => {
     const html = await markdownToHtml("```mermaid\nnot valid\n```", { renderDiagram: async () => { throw new Error("bad"); } });
     expect(html).toContain("language-mermaid");
@@ -109,7 +115,9 @@ describe("HTML export", () => {
     expect(page).toContain('<footer class="export-footer">');
     expect(page).toContain("My &lt;notes&gt;.md");
     expect(page).toContain(formatExportDate(date));
-    expect(page).toContain("Exported from markdown-flow");
+    expect(page).toMatch(/Exported from markdown-flow \d+\.\d+\.\d+<\/footer>/);
+    expect(formatExportDate(new Date(2026, 11, 5, 14, 7))).toContain(":07");
+    expect(page).toContain("@page { margin: 0; }"); // no date and title lines from the print dialog
     expect(page.indexOf("<h1>x</h1>")).toBeLessThan(page.indexOf("export-footer\">"));
   });
   it("has no footer by default", async () => {

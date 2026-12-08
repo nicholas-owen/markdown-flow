@@ -8,6 +8,7 @@ import VisualEditor from "./editor/VisualEditor";
 import { useScrollSync } from "./editor/scrollSync";
 import Explorer from "./components/Explorer";
 import Outline from "./components/Outline";
+import NotesPanel from "./components/NotesPanel";
 import Properties from "./properties/Properties";
 import Backlinks from "./links/Backlinks";
 import { useUpdater } from "./updates/useUpdater";
@@ -69,6 +70,8 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem("mf-backlinks", backOpen ? "on" : "off"); } catch { /* ignore */ } }, [backOpen]);
   const [propsOpen, setPropsOpen] = useState(() => { try { return localStorage.getItem("mf-properties") === "on"; } catch { return false; } });
   useEffect(() => { try { localStorage.setItem("mf-properties", propsOpen ? "on" : "off"); } catch { /* ignore */ } }, [propsOpen]);
+  const [notesOpen, setNotesOpen] = useState(() => { try { return localStorage.getItem("mf-notes") === "on"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem("mf-notes", notesOpen ? "on" : "off"); } catch { /* ignore */ } }, [notesOpen]);
   const [about, setAbout] = useState(false);
   const [settings, setSettings] = useState<SettingsSection | null>(null);
   const [github, setGithub] = useState(false);
@@ -127,6 +130,7 @@ export default function App() {
     { id: "edit.find", title: "Find in document", group: "Edit", keys: "Mod+F", run: () => openFind(false) },
     // Cmd+H hides the app on macOS, so replace is Cmd+Option+F there.
     { id: "edit.replace", title: "Find and replace", group: "Edit", keys: isMac() ? "Mod+Alt+F" : "Mod+H", run: () => openFind(true) },
+    { id: "edit.note", title: "Add note", group: "Edit", keys: "Mod+Alt+M", run: () => findTarget()?.addNote() },
     {
       id: "export.pdf", title: "Export as PDF", group: "Export", keys: "Mod+Shift+E",
       run: async () => { await exportPdf(active); say("Choose “Save as PDF” in the print dialog."); },
@@ -140,6 +144,7 @@ export default function App() {
     { id: "view.sidebar", title: "Toggle sidebar", group: "View", keys: "Mod+\\", run: () => setSidebar((s) => !s) },
     { id: "view.properties", title: "Toggle properties", group: "View", run: () => { setPropsOpen((o) => !o); setSidebar(true); } },
     { id: "view.backlinks", title: "Toggle backlinks", group: "View", run: () => { setBackOpen((o) => !o); setSidebar(true); } },
+    { id: "view.notes", title: "Toggle notes list", group: "View", run: () => { setNotesOpen((o) => !o); setSidebar(true); } },
     { id: "view.outline", title: "Toggle outline", group: "View", run: () => { setOutline((o) => !o); setSidebar(true); } },
     { id: "nav.quickOpen", title: "Go to file…", group: "Navigate", keys: "Mod+P", run: () => setPalette("") },
     { id: "nav.heading", title: "Go to heading…", group: "Navigate", run: () => setPalette("#") },
@@ -381,6 +386,9 @@ export default function App() {
           <button type="button" className={"rail-btn" + (outline ? " on" : "")} aria-label="Outline" aria-pressed={outline} title="Outline" onClick={() => { setOutline((o) => !o); setSidebar(true); }}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h10M3 15h12" /></svg>
           </button>
+          <button type="button" className={"rail-btn" + (notesOpen ? " on" : "")} aria-label="Notes" aria-pressed={notesOpen} title="Notes" onClick={() => { setNotesOpen((o) => !o); setSidebar(true); }}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v10H9l-4 3v-3H3z" /></svg>
+          </button>
           <button type="button" className={"rail-btn" + (propsOpen ? " on" : "")} aria-label="Properties" aria-pressed={propsOpen} title="Properties (front matter)" onClick={() => { setPropsOpen((o) => !o); setSidebar(true); }}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h2M8 5.5h9M3 10h2M8 10h9M3 14.5h2M8 14.5h9" /></svg>
           </button>
@@ -390,7 +398,7 @@ export default function App() {
         </nav>
         </div>
 
-        {sidebar && (sideView === "search" || filesOpen || outline || propsOpen || backOpen) && (
+        {sidebar && (sideView === "search" || filesOpen || outline || propsOpen || backOpen || notesOpen) && (
           <aside className="card side">
             {sideView === "files" ? (!filesOpen ? null : (
               <Explorer
@@ -405,6 +413,7 @@ export default function App() {
             {propsOpen && <Properties text={active.text} onChange={(t) => ws.setText(active.id, t)} />}
             {backOpen && <Backlinks folder={ws.folder} files={notes} idx={noteIndex} activePath={active.path} overrides={overrides} onOpen={(p, l) => void openAt(p, l)} />}
             {outline && <Outline text={active.text} onSelect={(h) => sync.reveal(h)} />}
+            {notesOpen && <NotesPanel text={active.text} onSelect={(n) => sync.reveal({ line: n.line, index: -1, note: n })} />}
           </aside>
         )}
 

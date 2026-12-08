@@ -8,6 +8,7 @@ import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
 import { languages } from "../editor/languages";
 import { dollarsBackToText } from "../editor/dollarFix";
+import { remarkNoteLines } from "../editor/noteLines";
 import { APP } from "../about/info";
 import { splitFrontMatter } from "../properties/frontMatter";
 
@@ -19,7 +20,7 @@ export function stripFrontMatter(md: string): string {
 export interface HtmlOptions {
   /** Turns Mermaid source into SVG. Without it, diagrams stay as code blocks. */
   renderDiagram?: (code: string) => Promise<string>;
-  /** Adds a closing line: file name, export date, and where it was exported from. */
+  /** Adds a closing line: file name, export date and time, and the app and version that made it. */
   footer?: { fileName: string; date: Date };
 }
 
@@ -43,8 +44,11 @@ function labelCodeLanguage() {
   };
 }
 
+const NAMED: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
+/** Back to the text as written. The HTML writer encodes "<" and "&" by number ("&#x3C;"). */
 const unescapeHtml = (s: string) =>
-  s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&");
+  s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(lt|gt|amp|quot|apos));/gi, (_, hex, dec, name) =>
+    name ? NAMED[name.toLowerCase()] : String.fromCodePoint(parseInt(hex ?? dec, hex ? 16 : 10)));
 
 /**
  * Markdown (CommonMark + GFM + maths) to an HTML fragment. Equations become MathML, which
@@ -55,6 +59,7 @@ export async function markdownToHtml(md: string, opts: HtmlOptions = {}): Promis
     .use(remarkParse)
     .use(remarkGfm)
     .use(remarkMath)
+    .use(remarkNoteLines)
     .use(() => (tree) => dollarsBackToText(tree as never))
     .use(remarkRehype)
     .use(rehypeKatex, { output: "mathml" as const, throwOnError: false } as never)
@@ -110,36 +115,67 @@ const STYLE = `
   img { max-width: 100%; }
   .diagram { margin: 1.2em 0; text-align: center; }
   .diagram svg { max-width: 100%; height: auto; line-height: normal; }
+  /* Diagrams with icons have HTML labels, whose boxes were measured with tighter lines. */
+  .diagram foreignObject { overflow: visible; }
+  .diagram foreignObject div, .diagram foreignObject p { line-height: 1.15 !important; margin: 0; }
   math[display="block"] { display: block; margin: 1em 0; text-align: center; }
   hr { border: 0; border-top: 1px solid #d9dbe8; margin: 2em 0; }
-  .export-footer { margin-top: 3em; padding-top: 12px; border-top: 1px solid #d9dbe8; font-size: 12px; color: #5b5f73; }
   ul.contains-task-list { list-style: none; padding-left: 1.2em; }
   @media print { body { margin: 0; max-width: none; } pre, blockquote, table, img { break-inside: avoid; } }
 `;
 
-/** "5 December 2026", in the reader's own language and order. */
-export const formatExportDate = (d: Date) =>
-  d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+/**
+ * Added to a page that has a footer. On screen the footer sits at the foot of the window, or
+ * after the text when that is longer. In print it sits at the foot of every sheet.
+ */
+const FOOTER_STYLE = `
+  body { display: flex; flex-direction: column; min-height: calc(100vh - 80px); }
+  .export-sheet { margin: 0 0 3em; break-inside: auto; }
+  .export-sheet > * > tr > td { border: 0; padding: 0; }
+  .export-footer { margin-top: auto; padding-top: 12px; border-top: 1px solid #d9dbe8; font-size: 12px; color: #5b5f73; background: #fff; }
+  @media print {
+    /* No page margin leaves the print dialog nowhere to add its own date and title lines. */
+    @page { margin: 0; }
+    body { display: block; min-height: 0; padding: 0 16mm; }
+    .export-sheet { margin: 0; break-inside: auto; }
+    /* The table's head and foot repeat on every sheet, which keeps the text clear of the edges. */
+    .export-sheet > thead, .export-sheet > tfoot { break-inside: avoid; }
+    .export-head-space { height: 16mm; }
+    .export-foot-space { height: 24mm; }
+    .export-footer { position: fixed; left: 16mm; right: 16mm; bottom: 10mm; }
+  }
+`;
 
-/** The small line at the end of an exported page. */
+/** "5 December 2026 at 14:05", in the reader's own language and order. */
+export const formatExportDate = (d: Date) =>
+  d.toLocaleString(undefined, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/** The small line at the foot of an exported page. */
 function footerHtml(f: NonNullable<HtmlOptions["footer"]>): string {
-  return `<footer class="export-footer">${esc(f.fileName)} · ${esc(formatExportDate(f.date))} · Exported from ${esc(APP.name)}</footer>`;
+  return `<footer class="export-footer">${esc(f.fileName)} · ${esc(formatExportDate(f.date))} · Exported from ${esc(APP.name)} ${esc(APP.version)}</footer>`;
 }
 
 /** A complete, self-contained HTML page for a document. */
 export async function buildHtmlDocument(title: string, md: string, opts: HtmlOptions = {}): Promise<string> {
   const body = await markdownToHtml(md, opts);
-  const footer = opts.footer ? `\n${footerHtml(opts.footer)}` : "";
+  const content = !opts.footer ? body : `<table class="export-sheet" role="presentation">
+<thead><tr><td><div class="export-head-space"></div></td></tr></thead>
+<tbody><tr><td>
+${body}
+</td></tr></tbody>
+<tfoot><tr><td><div class="export-foot-space"></div></td></tr></tfoot>
+</table>
+${footerHtml(opts.footer)}`;
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
-<style>${STYLE}</style>
+<style>${STYLE}${opts.footer ? FOOTER_STYLE : ""}</style>
 </head>
 <body>
-${body}${footer}
+${content}
 </body>
 </html>
 `;

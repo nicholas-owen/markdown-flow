@@ -1,6 +1,8 @@
-/** Words in a Markdown document: runs of non-space characters, ignoring bare markers. */
+import { stripNotes } from "../editor/notes";
+
+/** Words in a Markdown document: runs of non-space characters, ignoring bare markers and notes. */
 export function countWords(text: string): number {
-  return text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+  return stripNotes(text).split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 }
 
 /** "42" seconds -> "0:42", 3725 -> "1:02:05". */

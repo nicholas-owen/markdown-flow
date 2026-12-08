@@ -13,6 +13,8 @@ export interface NodeStyle {
   "stroke-width"?: string;
   /** Dash pattern, such as "5 5". */
   "stroke-dasharray"?: string;
+  /** Sequence diagrams only: the line running down from a participant. */
+  lifeline?: string;
 }
 
 /** What the picker can change. `null` removes a property; leaving it out keeps it. */
@@ -21,6 +23,7 @@ export interface StyleChange {
   stroke?: string | null;
   "stroke-width"?: string | null;
   "stroke-dasharray"?: string | null;
+  lifeline?: string | null;
 }
 
 /** True for `graph` and `flowchart` diagrams, the kind whose shapes can be coloured here. */
@@ -94,7 +97,7 @@ export function textColorFor(fill: string): string {
  * `undefined` leaves it alone. Other properties on the line (such as stroke-width) are kept,
  * and a line left with nothing is removed.
  */
-export function setNodeStyle(code: string, id: string, change: StyleChange): string {
+export function setNodeStyle(code: string, id: string, change: StyleChange, textInside = true): string {
   const lines = code.split("\n");
   const at: number[] = [];
   let indent = "";
@@ -111,6 +114,8 @@ export function setNodeStyle(code: string, id: string, change: StyleChange): str
     if (change.fill === null) { props.delete("fill"); props.delete("color"); }
     else { props.set("fill", change.fill); props.set("color", textColorFor(change.fill)); }
   }
+  // A label drawn beside its shape, not on it, keeps the diagram's own text colour.
+  if (!textInside) props.delete("color");
   for (const key of ["stroke", "stroke-width", "stroke-dasharray"] as const) {
     const value = change[key];
     if (value === undefined) continue;

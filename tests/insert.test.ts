@@ -3,6 +3,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { insertMarkdown } from "../src/editor/sourceInsert";
+import { DIAGRAM_TYPES } from "../src/editor/diagramTypes";
 
 let view: EditorView;
 afterEach(() => view.destroy());
@@ -37,6 +38,13 @@ describe("inserting Markdown in Source", () => {
     insertMarkdown(view, "diagram", pos);
     expect(text()).toBe("```js\na\nb\n```\n\n```mermaid\nflowchart TD\n    A[Start] --> B[Next step]\n```\n");
     expect(selected()).toBe("Start");
+  });
+
+  it("writes the chosen kind of diagram and selects where to start", () => {
+    const pos = open("^");
+    insertMarkdown(view, "diagram", pos, DIAGRAM_TYPES.find((t) => t.id === "sequence")!);
+    expect(text()).toBe("```mermaid\nsequenceDiagram\n    Alice->>Bob: Hello\n    Bob-->>Alice: Hi there\n```\n");
+    expect(selected()).toBe("Alice");
   });
 
   it("uses the empty line clicked on", () => {

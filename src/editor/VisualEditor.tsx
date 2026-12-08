@@ -9,6 +9,7 @@ import { $prose, getMarkdown, replaceAll } from "@milkdown/kit/utils";
 import { configureMarkdownStyle } from "./markdownStyle";
 import { focusCurrent } from "./focusPlugin";
 import { codeBlockExit } from "./codeBlockExit";
+import { insertNote, noteLines, noteView, showNote } from "./noteView";
 import { wikiLinks, setWikiLinkHandlers, refreshWikiLinks, type WikiLinkHandlers } from "./wikiLinkPlugin";
 import { trailing } from "@milkdown/kit/plugin/trailing";
 import { detectNeeds } from "./extras";
@@ -130,10 +131,13 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
       await load(detectNeeds(latest.current));
       if (cancelled) return;
       const L = loaded.current;
+      // The text the editor starts with; it may change while the editor is being built.
+      let started = latest.current;
       let e = Editor.make()
         .config((ctx) => {
           ctx.set(rootCtx, host.current!);
-          ctx.set(defaultValueCtx, latest.current);
+          started = latest.current;
+          ctx.set(defaultValueCtx, started);
           configureMarkdownStyle(ctx);
           if (L.diagram) {
             ctx.set(L.diagram.configKey, { startOnLoad: false, securityLevel: "strict", theme: isDark() ? "dark" : "default" });
@@ -151,6 +155,8 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
         .use(focusCurrent)
         .use(codeBlockExit)
         .use(wikiLinks)
+        .use(noteLines)
+        .use(noteView)
         .use(findInPage)
         .use(trailing) // always an empty paragraph after a final code block, so there is somewhere to click
         .use(listener);
@@ -161,6 +167,8 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
       await e.create();
       if (cancelled) { e.destroy(); return; }
       editor.current = e;
+      // A change made during the build was not applied by the effect below, so apply it now.
+      if (latest.current !== started) e.action(replaceAll(latest.current));
       baseline.current = e.action(getMarkdown());
       known.current = latest.current;
       ready.current = true;
@@ -334,7 +342,21 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
       selection,
       mirror,
       subscribeSelection: (cb) => { selSubs.add(cb); return () => selSubs.delete(cb); },
-      reveal: ({ index }) => {
+      reveal: ({ index, note, keepFocus }) => {
+        if (note) {
+          const bubbles = Array.from(pmEl()?.querySelectorAll<HTMLElement>(".mf-note") ?? []);
+          const mark = bubbles.filter((b) => b.title === (note.text || "Empty note"))[note.nth];
+          if (!mark) return;
+          el.scrollTop = Math.max(0, mark.getBoundingClientRect().top - base() - 80);
+          mark.classList.add("flash");
+          window.setTimeout(() => mark.classList.remove("flash"), 1600);
+          // After the scroll has been reported, as scrolling puts an open note away.
+          window.setTimeout(() => {
+            const v = editor.current && ready.current ? editor.current.action((ctx) => ctx.get(editorViewCtx)) : null;
+            if (v && mark.isConnected) showNote(v, mark, { focus: !keepFocus });
+          }, 80);
+          return;
+        }
         const h = pmEl()?.querySelectorAll("h1,h2,h3,h4,h5,h6")[index];
         if (h) el.scrollTop = h.getBoundingClientRect().top - base() - 12;
       },
@@ -379,7 +401,10 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
           const v = getView();
           if (!v) return null;
           const pos = insertPosAt(v, x, y);
-          return (what) => { insertBlock(v, what, pos); v.focus(); };
+          return (what, diagram) => {
+            if (what === "note") insertNote(v, pos);
+            else { insertBlock(v, what, pos, diagram?.code); v.focus(); }
+          };
         }}
       />
     </>

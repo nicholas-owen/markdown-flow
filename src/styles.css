@@ -248,7 +248,7 @@ html[data-fx="blaster"] .rail, html[data-fx="blaster"] .side { background: var(-
 .diagram-out { display: flex; justify-content: center; overflow-x: auto; }
 .diagram-out svg { max-width: 100%; height: auto; }
 .diagram-bar { position: absolute; top: 8px; right: 8px; z-index: 1; }
-.diagram-bar button { border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); border-radius: 8px; height: 26px; padding: 0 10px; font: 500 12px var(--font-ui); cursor: pointer; opacity: 0; transition: opacity 0.15s; }
+.diagram-bar button, .diagram-foot button { border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); border-radius: 8px; height: 26px; padding: 0 10px; font: 500 12px var(--font-ui); cursor: pointer; opacity: 0; transition: opacity 0.15s; }
 .diagram:hover .diagram-bar button, .diagram:focus-within .diagram-bar button, .diagram-bar button[aria-expanded="true"] { opacity: 1; }
 .diagram-src { display: block; width: 100%; min-height: 110px; margin-top: 12px; resize: vertical; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); padding: 10px 12px; font: 13px/1.6 var(--font-mono); }
 .diagram-src:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -257,7 +257,21 @@ html[data-fx="blaster"] .rail, html[data-fx="blaster"] .side { background: var(-
 .diagram-err:empty { display: none; }
 
 /* `display: block` above would otherwise beat the hidden attribute and always show the source box. */
-.diagram-src[hidden], .diagram-err:empty { display: none; }
+.diagram-src[hidden], .diagram-err:empty, .diagram-foot[hidden] { display: none; }
+.diagram-foot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 8px; }
+.diagram-foot span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--font-ui); color: var(--text-muted); }
+.diagram-foot button { flex: none; opacity: 1; }
+.diagram-foot button:hover { color: var(--text); }
+.mf-note { display: inline-block; vertical-align: -2px; margin: 0 1px; padding: 1px 3px; border-radius: 6px; cursor: pointer; color: var(--accent-text); background: color-mix(in srgb, var(--accent) 16%, transparent); -webkit-user-select: none; user-select: none; }
+.mf-note svg { display: block; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.mf-note.flash { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mf-note:hover, .mf-note.ProseMirror-selectednode { background: color-mix(in srgb, var(--accent) 32%, transparent); }
+.note-pop { position: fixed; z-index: 93; width: 280px; padding: 8px; display: grid; gap: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px rgba(20, 18, 50, 0.28); }
+.note-pop textarea { width: 100%; box-sizing: border-box; min-height: 80px; resize: vertical; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-sunken); color: var(--text); font: 13px/1.5 var(--font-ui); }
+.note-pop textarea:focus-visible, .note-pop button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.note-pop > div { display: flex; justify-content: space-between; }
+.note-pop button { height: 26px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: none; color: var(--text); font: 500 12px var(--font-ui); cursor: pointer; }
+.note-pop button:hover { background: var(--surface-sunken); }
 
 /*
  * Text selection: only document content is selectable. The interface parts below are not,
@@ -267,7 +281,7 @@ html[data-fx="blaster"] .rail, html[data-fx="blaster"] .side { background: var(-
  */
 .titlebar, .toolbar, .banner, .rail, .side, .status, .menu, .palette { -webkit-user-select: none; user-select: none; }
 input, textarea { -webkit-user-select: text; user-select: text; }
-.cm-gutters, .cm-gutters *, .diagram-bar, .diagram-bar * { -webkit-user-select: none; user-select: none; }
+.cm-gutters, .cm-gutters *, .diagram-bar, .diagram-bar *, .diagram-foot button { -webkit-user-select: none; user-select: none; }
 html[data-selecting="source"] .visual-host, html[data-selecting="source"] .visual-host * { -webkit-user-select: none !important; user-select: none !important; }
 html[data-selecting="visual"] .cm-host, html[data-selecting="visual"] .cm-host * { -webkit-user-select: none !important; user-select: none !important; }
 
@@ -403,6 +417,9 @@ html[data-focus="on"] .fx-canvas, html[data-focus="on"] .block-hl { display: non
 .side > .properties:first-child, .side > .outline:first-child { border-top: 0; padding-top: 0; }
 .side > .properties:first-child { max-height: none; }
 .side > .outline:first-child { max-height: none; }
+.side > .notes-panel:not(:first-child) { max-height: 35%; }
+.note-row { height: auto; text-align: left; }
+.note-row span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.4; padding: 3px 0; }
 
 /* Backlinks */
 .backlinks { max-height: 45%; overflow: auto; border-top: 1px solid var(--border); padding-top: 10px; }
@@ -576,6 +593,22 @@ html[data-focus="on"] .fx-canvas, html[data-focus="on"] .block-hl { display: non
 .dp-shape[aria-pressed="true"] { background: var(--accent-tint); border-color: var(--accent); color: var(--accent-text); }
 .dp-shape:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .diagram-palette[data-kind="group"] .dp-shapes, .diagram-palette[data-kind="link"] .dp-shapes { display: none; }
+/* Diagrams other than flowcharts offer colours only. */
+.diagram-palette:not([data-mode="full"]) .dp-shapes, .diagram-palette:is([data-mode="colour"], [data-mode="c4"]) :is(.dp-text, .dp-actions), .diagram-palette[data-mode="c4"] .dp-border { display: none; }
+/* State, class, entity and sequence diagrams take text and connectors but no connector colour. */
+.diagram-palette:is([data-mode="edit"], [data-mode="sequence"])[data-kind="shape"] .dp-text { display: flex; }
+.diagram-palette:is([data-mode="edit"], [data-mode="sequence"])[data-kind="link"] :is([data-row], .dp-border) { display: none; }
+.diagram-palette:not([data-mode="sequence"]) [data-row="lifeline"] { display: none; }
+.diagram-palette:is([data-mode="edit"], [data-mode="sequence"]) .dp-action:is([data-label="Group…"]) { display: none; }
+.diagram-palette:is([data-mode="full"], [data-er]) .dp-action[data-label="Swap ends"] { display: none; }
+.dp-arrows:empty { display: none; }
+.dp-arrows { display: grid; gap: 6px; }
+.dp-arrows .dp-label { width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diagram-out.connecting [data-box] { cursor: crosshair; }
+.dp-arrows select { flex: 1; min-width: 0; height: 24px; padding: 0 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-sunken); color: var(--text); font: 12px var(--font-ui); }
+.diagram-out [data-box] { cursor: pointer; outline: none; user-select: none; }
+.diagram-out [data-box]:hover, .diagram-out [data-box]:focus-visible { filter: drop-shadow(0 0 3px var(--accent)); }
+.diagram-out text[data-link] { cursor: pointer; user-select: none; }
 .dp-toggle { height: 20px; padding: 0 9px; border: 1px solid var(--border); border-radius: 6px; background: none; color: var(--text-muted); font: 500 11px var(--font-ui); cursor: pointer; }
 .dp-toggle[aria-pressed="true"] { background: var(--accent-tint); border-color: var(--accent); color: var(--accent-text); }
 .dp-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -641,3 +674,48 @@ body:has(.scrim) .find-bar, html[data-play="on"] .find-bar { display: none; }
 .im-source code { width: 30px; color: var(--accent-text); font: 600 12px var(--font-mono); white-space: pre; }
 .im-hint { margin: 5px 4px 0; padding-top: 5px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-muted); text-align: center; }
 body:has(.scrim) .im, html[data-play="on"] .im { display: none; }
+
+/*
+ * Scrollbars in the editors and the side panel's lists: a hairline, with a slim bar along it showing where you are and how
+ * much of the document is in view.
+ */
+:is(.cm-scroller, .visual-host, .side *)::-webkit-scrollbar { width: 13px; height: 13px; }
+:is(.cm-scroller, .visual-host, .side *)::-webkit-scrollbar-button { display: none; }
+:is(.cm-scroller, .visual-host, .side *)::-webkit-scrollbar-corner { background: transparent; }
+:is(.cm-scroller, .visual-host, .side *)::-webkit-scrollbar-track:vertical {
+  background: linear-gradient(var(--scroll-line), var(--scroll-line)) center / 1px 100% no-repeat; margin: 10px 0;
+}
+:is(.cm-scroller, .visual-host, .side *)::-webkit-scrollbar-track:horizontal {
+  background: linear-gradient(var(--scroll-line), var(--scroll-line)) center / 100% 1px no-repeat; margin: 0 10px;
+}
+:is(.cm-scroller, .visual-host, .side *)::-webkit-scrollbar-thumb {
+  /* A clear border narrows the bar while leaving the full width to grab. */
+  background: var(--scroll-mark) padding-box; border: 4px solid transparent; border-radius: 99px;
+}
+:is(.cm-scroller, .visual-host, .side *)::-webkit-scrollbar-thumb:vertical { min-height: 32px; border-width: 0 5px; }
+:is(.cm-scroller, .visual-host, .side *)::-webkit-scrollbar-thumb:horizontal { min-width: 32px; border-width: 5px 0; }
+:is(.cm-scroller, .visual-host, .side *)::-webkit-scrollbar-thumb:vertical:hover { border-width: 0 4px; }
+:is(.cm-scroller, .visual-host, .side *)::-webkit-scrollbar-thumb:horizontal:hover { border-width: 4px 0; }
+
+/* The diagram types: icons in groups, with the one pointed at described underneath. */
+.dgm { position: fixed; z-index: 93; width: 280px; overflow: auto; padding: 5px 7px 7px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px rgba(20, 18, 50, 0.28); font: 13px var(--font-ui); color: var(--text); -webkit-user-select: none; user-select: none; }
+.dgm-head { display: flex; align-items: center; gap: 4px; min-height: 24px; font-size: 12px; color: var(--text-muted); }
+.dgm-back { display: inline-flex; padding: 3px; border: 0; border-radius: 6px; background: none; color: var(--text-muted); cursor: pointer; }
+.dgm-back:hover { background: var(--surface-sunken); color: var(--text); }
+.dgm svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.dgm-back svg { width: 15px; height: 15px; }
+.dgm-groups { display: flex; flex-wrap: wrap; column-gap: 20px; }
+.dgm-group { margin: 5px 2px 1px; font-size: 11px; color: var(--text-muted); }
+.dgm-row { display: flex; flex-wrap: wrap; gap: 2px; }
+.dgm-row button { width: 31px; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--accent-text); cursor: pointer; }
+.dgm-row button.on { background: var(--accent-tint); box-shadow: inset 0 0 0 1px var(--accent); }
+.dgm-row button:disabled { opacity: 0.18; cursor: default; }
+.dgm-short { flex-wrap: nowrap; margin-top: 2px; }
+.dgm-row button.dgm-more { color: var(--text-muted); }
+.dgm-row button.dgm-more:hover { background: var(--surface-sunken); color: var(--text); }
+.dgm-less { margin-left: auto; }
+.dgm-about { margin-top: 6px; padding: 5px 2px 0; min-height: 36px; border-top: 1px solid var(--border); }
+.dgm-about b { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 13px; }
+.dgm-about code { font: 500 11px var(--font-mono); color: var(--accent-text); }
+.dgm-about span { font-size: 12px; color: var(--text-muted); }
+body:has(.scrim) .dgm, html[data-play="on"] .dgm { display: none; }

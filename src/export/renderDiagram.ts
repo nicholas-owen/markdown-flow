@@ -1,8 +1,47 @@
+import { registerFontAwesome, usesIcons } from "./fontAwesome";
+
 let counter = 0;
 let elkRegistered = false;
 
+/**
+ * Charts and branch diagrams need several colours that stand apart. Mermaid derives them from
+ * the box colour, which in our themes gives near-identical shades.
+ */
+function seriesColours(dark: boolean) {
+  const colours = dark
+    ? ["#6d72c9", "#2f8f80", "#b5712f", "#a84f79", "#4a7fc2", "#6f943c", "#8a60b6", "#b04f4f"]
+    : ["#c7cbf5", "#bfe5de", "#f5d9bd", "#efc9da", "#c6dcf4", "#d9e8c2", "#ddccf0", "#f2c6c6"];
+  const text = dark ? "#ffffff" : "#1a1b25";
+  const line = dark ? "#9aa0bf" : "#5b5f73";
+  const vars: Record<string, unknown> = {
+    pieTitleTextColor: dark ? "#e8e9f2" : "#1a1b25", pieLegendTextColor: dark ? "#e8e9f2" : "#1a1b25",
+    pieSectionTextColor: text, pieStrokeColor: dark ? "#0d0e12" : "#ffffff", pieOuterStrokeColor: line, pieOpacity: "1",
+    vennSetTextColor: dark ? "#e8e9f2" : "#1a1b25", vennTitleTextColor: dark ? "#e8e9f2" : "#1a1b25",
+    commitLabelColor: dark ? "#e8e9f2" : "#1a1b25", commitLabelBackground: dark ? "#262938" : "#eef0fb",
+    archEdgeColor: line, archEdgeArrowColor: line, archGroupBorderColor: line,
+    treeView: { labelColor: dark ? "#e8e9f2" : "#1a1b25", lineColor: line },
+    xyChart: { plotColorPalette: dark ? "#8b93e8,#4fc0ad,#d9924a" : "#6d72c9,#2f8f80,#b5712f" },
+  };
+  for (let i = 0; i < 12; i++) {
+    const c = colours[i % colours.length];
+    vars[`pie${i + 1}`] = c;
+    vars[`cScale${i}`] = c;
+    vars[`cScaleLabel${i}`] = text;
+    if (i < 8) {
+      vars[`venn${i + 1}`] = c;
+      vars[`git${i}`] = c;
+      vars[`gitBranchLabel${i}`] = text;
+    }
+  }
+  return vars;
+}
+
 /** Colours for boxes, lines and label chips, matched to the app's light and dark themes. */
 export function diagramThemeVariables(dark: boolean) {
+  return { ...seriesColours(dark), ...baseColours(dark) };
+}
+
+function baseColours(dark: boolean) {
   return dark
     ? {
         darkMode: true, background: "#0d0e12", fontFamily: "Inter Variable, Inter, system-ui, sans-serif",
@@ -42,18 +81,57 @@ export interface DiagramOptions {
   layout?: "dagre" | "elk";
 }
 
-/**
- * Removes Font Awesome icon tokens such as `fa:fa-car`. Mermaid only draws them when the
- * icon font is loaded, which it is not here; plain SVG labels would show the raw token.
- */
+/** Removes Font Awesome icon tokens such as `fa:fa-car`, for reading a diagram's structure. */
 export function stripIconTokens(code: string): string {
   return code.replace(/\bfa[srblk]?:fa-[\w-]+\s*/g, "");
+}
+
+/**
+ * Mermaid colours an entity's header and every other row, but leaves the rows between at the
+ * theme colour, where the text colour chosen for the fill cannot be read. They get the fill too.
+ */
+export function fillEntityRows(svg: string): string {
+  const box = document.createElement("div");
+  box.innerHTML = svg;
+  let changed = false;
+  box.querySelectorAll("g.node").forEach((node) => {
+    // A `style` line marks the group; the colour itself is on the shape inside it.
+    const outer = node.querySelector(".outer-path");
+    const fill = outer?.getAttribute("style")?.includes("fill:") ? outer.querySelector("path")?.getAttribute("fill") : null;
+    if (!fill) return;
+    node.querySelectorAll(".row-rect-odd > path:first-child").forEach((row) => {
+      row.setAttribute("style", `${row.getAttribute("style") ?? ""};fill:${fill} !important`);
+      changed = true;
+    });
+  });
+  return changed ? box.innerHTML : svg;
+}
+
+/**
+ * As plain SVG text, state and use case labels start beside the middle of their shapes. They
+ * are moved to the middle and centred on it.
+ */
+export function centreLabels(svg: string): string {
+  const box = document.createElement("div");
+  box.innerHTML = svg;
+  box.querySelectorAll("g.node g.label").forEach((label) => {
+    const at = /^translate\(\s*[-\d.e]+[ ,]+([-\d.e]+)\s*\)$/.exec(label.getAttribute("transform") ?? "");
+    const texts = label.querySelectorAll("text");
+    if (!at || !texts.length) return;
+    label.setAttribute("transform", `translate(0, ${at[1]})`);
+    texts.forEach((t) => t.setAttribute("style", `${t.getAttribute("style") ?? ""};text-anchor:middle`));
+  });
+  return box.innerHTML;
 }
 
 /** Mermaid source to SVG, cleaning up the scratch elements Mermaid leaves in the page. */
 export async function renderMermaid(code: string, opts: DiagramOptions = {}): Promise<string> {
   const { theme = "default", htmlLabels = true, layout = "dagre" } = opts;
   const mermaid = (await import("mermaid")).default;
+  const icons = usesIcons(code);
+  if (icons) registerFontAwesome(mermaid);
+  // Icons are drawings inside HTML labels; plain SVG text cannot hold them.
+  const asHtml = htmlLabels || icons;
   // ELK is a separate chunk, fetched only when something asks for it (here, or in front matter).
   if (!elkRegistered && (layout === "elk" || /^\s*layout:\s*elk\b/m.test(code))) {
     mermaid.registerLayoutLoaders((await import("@mermaid-js/layout-elk")).default);
@@ -64,13 +142,18 @@ export async function renderMermaid(code: string, opts: DiagramOptions = {}): Pr
   const init = JSON.stringify({
     theme: "base",
     themeVariables: diagramThemeVariables(theme === "dark"),
-    htmlLabels,
-    flowchart: { htmlLabels },
+    htmlLabels: asHtml,
+    flowchart: { htmlLabels: asHtml },
     ...(elkRegistered ? { layout } : {}),
+    // The ELK package carries its own, empty, icon list, so diagrams with icons use Dagre.
+    ...(icons && elkRegistered ? { layout: "dagre" } : {}),
+    // Mermaid's own mindmap arrangement, and ELK, both fail here; the tree layout draws it.
+    ...(/^\s*mindmap\b/m.test(code) ? { layout: "dagre" } : {}),
   });
   try {
-    const { svg } = await mermaid.render(id, withInit(stripIconTokens(code), init));
-    return svg;
+    const { svg } = await mermaid.render(id, withInit(code, init));
+    const filled = /\brow-rect-odd\b/.test(svg) ? fillEntityRows(svg) : svg;
+    return !asHtml && /^\s*(stateDiagram|usecase)/m.test(code) ? centreLabels(filled) : filled;
   } finally {
     document.getElementById(id)?.remove();
     document.getElementById(`d${id}`)?.remove();

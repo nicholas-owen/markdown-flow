@@ -38,6 +38,8 @@
   /* Background animation: grey dots and lines, white glow under the cursor. */
   --fx-dot: 108, 114, 140;
   --fx-dot-alpha: 0.85;
+  --scroll-line: #a4a9ba;
+  --scroll-mark: #6b7186;
   --fx-glow: 255, 255, 255;
   --fx-glow-alpha: 1;
   /* Sumi-e: warm white paper, soft black ink. */
@@ -69,6 +71,8 @@
   --shadow-card: 0 10px 32px rgba(0, 0, 0, 0.28);
   --fx-dot: 190, 195, 214;
   --fx-dot-alpha: 0.7;
+  --scroll-line: color-mix(in srgb, var(--accent) 45%, transparent);
+  --scroll-mark: var(--accent);
   --fx-glow: 255, 255, 255;
   --fx-glow-alpha: 0.07;
   --fx-paper: 13, 14, 18;
