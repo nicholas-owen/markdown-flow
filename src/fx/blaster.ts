@@ -8,6 +8,10 @@ export interface Target {
   corners?: number[];
   angle?: number;
   spin?: number;
+  /** Giants, and the middle rocks they break into. In a game every rock but a giant breaks into dots. */
+  size?: "giant" | "mid";
+  /** Just broken off: the barrier leaves it alone for a moment, so rocks break a stage at a time. */
+  fresh?: number;
 }
 /** The visitor in play mode: crosses from one side to the other, bobbing as it goes. */
 export interface Ufo extends Target {
@@ -16,7 +20,11 @@ export interface Ufo extends Target {
   age: number;
   swing: number;
   rate: number;
+  /** Seconds until it next fires. */
+  fireIn: number;
 }
+/** Fired by the saucer. It flies straight, so it can be dodged. */
+export interface Missile { x: number; y: number; vx: number; vy: number }
 export interface Shot { x: number; y: number; vx: number; vy: number; life: number }
 export interface Spark { x: number; y: number; vx: number; vy: number; r: number; life: number; max: number }
 export interface Ring { x: number; y: number; r: number; life: number }
@@ -43,6 +51,11 @@ export interface World {
   safe: number;
   /** The shields are gone. */
   over: boolean;
+  missiles: Missile[];
+  /** Seconds until a new giant drifts in. */
+  giantIn: number;
+  /** Seconds left of the barrier won by destroying the saucer. */
+  barrier: number;
 }
 
 export interface Ship { x: number; y: number }
@@ -52,15 +65,30 @@ export const SHOT_SPEED = 560;
 export const SHOT_GAP = 0.07;
 export const HITS = 5;
 /** Rocks are twice the size of a dot and take more hitting. */
-export const ROCK_HITS = 9;
+export const ROCK_HITS = 14;
 const ROCK_SHARE = 0.35;
+export const GIANT_HITS = 24;
+const GIANT_RADIUS = 30;
+const MAX_GIANTS = 2;
+const GIANT_WAIT = [12, 22] as const;
+/** How many pieces a rock breaks into in a game. */
+export const PIECES = 3;
+export const MISSILE_SPEED = 150;
+/** The furthest off its aim a missile goes, in radians either way. */
+const MISSILE_SPREAD = 0.3;
+const MISSILE_GAP = [1.3, 2.6] as const;
+const MISSILE_RADIUS = 3;
+const between = ([a, b]: readonly [number, number], rand: () => number) => a + rand() * (b - a);
 export const SHIELDS = 5;
 export const SHIP_RADIUS = 8;
 /** Shields lost by flying into each. */
-export const DAMAGE = { dot: 1, rock: 2, ufo: 2 };
+export const DAMAGE = { dot: 1, rock: 2, ufo: 2, giant: 3, missile: 1 };
 export const SAFE_AFTER_HIT = 1.2;
 const SAFE_AT_START = 1.5;
-export const POINTS = { dot: 50, rock: 200, ufo: 1000 };
+export const BARRIER_TIME = 10;
+export const BARRIER_RADIUS = 20;
+const FRESH = 0.45;
+export const POINTS = { dot: 50, rock: 200, ufo: 1000, giant: 500 };
 export const UFO_HITS = 8;
 export const UFO_RADIUS = 18;
 /** Seconds between saucers: somewhere in this range. */
@@ -76,6 +104,7 @@ export function makeUfo(w: number, h: number, rand: () => number = Math.random):
     x: fromLeft ? -UFO_RADIUS : w + UFO_RADIUS, y: baseY, vx: fromLeft ? speed : -speed, vy: 0,
     r: UFO_RADIUS, hp: UFO_HITS, flash: 0,
     baseY, age: 0, swing: Math.min(h * 0.14, 30 + rand() * 70), rate: 1.2 + rand() * 1.4,
+    fireIn: 1,
   };
 }
 
@@ -89,6 +118,108 @@ export function setGame(world: World, game: boolean, rand: () => number = Math.r
   world.safe = SAFE_AT_START;
   world.over = false;
   world.shots = [];
+  world.missiles = [];
+  world.giantIn = between(GIANT_WAIT, rand);
+  world.barrier = 0;
+}
+
+/** How many of each a game keeps in play: twice the background's dots, and its rocks. */
+export function gameCounts(w: number, h: number): { dots: number; rocks: number } {
+  const total = targetCount(w, h);
+  const rocks = Math.round(total * ROCK_SHARE);
+  return { dots: (total - rocks) * 2, rocks };
+}
+
+/** Fills the window afresh for a game (with one or two giants), or for the plain background. */
+export function stock(world: World, rand: () => number = Math.random): void {
+  const { w, h } = world;
+  const make = (n: number, kind?: Kind) => Array.from({ length: n }, () => makeTarget(w, h, true, rand, kind));
+  if (!world.game) {
+    world.targets = make(targetCount(w, h));
+    return;
+  }
+  const { dots, rocks } = gameCounts(w, h);
+  world.targets = [...make(dots, "dot"), ...make(rocks, "rock"), ...make(1 + Math.floor(rand() * MAX_GIANTS), "giant")];
+}
+
+/** Replaces what has been destroyed, a little at a time, from the edges. */
+function replenish(world: World, dt: number, rand: () => number): void {
+  const { w, h, targets } = world;
+  let wanted: Kind | undefined;
+  let short: boolean;
+  if (world.game) {
+    const { dots, rocks } = gameCounts(w, h);
+    if (targets.filter((t) => !t.corners).length < dots) wanted = "dot";
+    else if (targets.filter((t) => t.corners && !t.size).length < rocks) wanted = "rock";
+    short = !!wanted;
+    // Giants come on their own, slower, clock.
+    if (targets.filter((t) => t.size === "giant").length < MAX_GIANTS) {
+      world.giantIn -= dt;
+      if (world.giantIn <= 0) {
+        targets.push(makeTarget(w, h, false, rand, "giant"));
+        world.giantIn = between(GIANT_WAIT, rand);
+      }
+    }
+  } else short = targets.length < targetCount(w, h);
+  if (!short) return;
+  world.respawn -= dt;
+  if (world.respawn <= 0) {
+    targets.push(makeTarget(w, h, false, rand, wanted));
+    world.respawn = RESPAWN_GAP;
+  }
+}
+
+/** Blows something up. In a game a rock leaves pieces: a giant three rocks, a rock three dots. */
+function destroy(world: World, hit: Target, rand: () => number): void {
+  explode(world, hit, rand);
+  if (hit === world.ufo) {
+    world.ufo = null;
+    world.ufoIn = ufoWait(rand);
+    return;
+  }
+  world.targets.splice(world.targets.indexOf(hit), 1);
+  world.respawn = RESPAWN_GAP;
+  if (!world.game || !hit.corners) return;
+  const turn = rand() * Math.PI * 2;
+  for (let i = 0; i < PIECES; i++) {
+    const a = turn + (i / PIECES) * Math.PI * 2;
+    const piece = makeTarget(world.w, world.h, true, rand, hit.size === "giant" ? "mid" : "dot");
+    const speed = 30 + rand() * 30;
+    piece.x = hit.x + Math.cos(a) * hit.r * 0.7;
+    piece.y = hit.y + Math.sin(a) * hit.r * 0.7;
+    piece.vx = Math.cos(a) * speed;
+    piece.vy = Math.sin(a) * speed;
+    piece.fresh = FRESH;
+    world.targets.push(piece);
+  }
+}
+
+/** Destroying something yourself: the points for it, and for the saucer the barrier. */
+function takeOut(world: World, hit: Target, rand: () => number): void {
+  if (world.game) {
+    const saucer = hit === world.ufo;
+    world.score += saucer ? POINTS.ufo : hit.size === "giant" ? POINTS.giant : hit.corners ? POINTS.rock : POINTS.dot;
+    if (saucer) world.barrier = BARRIER_TIME;
+  }
+  destroy(world, hit, rand);
+}
+
+/** With the barrier up, whatever the ship flies into is destroyed, or broken a stage down. */
+function ram(world: World, ship: Ship, rand: () => number): void {
+  const things = world.ufo ? [world.ufo, ...world.targets] : world.targets;
+  const hits = things.filter((t) => !t.fresh && Math.hypot(t.x - ship.x, t.y - ship.y) <= t.r * 0.85 + BARRIER_RADIUS);
+  for (const hit of hits) takeOut(world, hit, rand);
+}
+
+function harm(world: World, ship: Ship, damage: number, rand: () => number): void {
+  world.shields = Math.max(0, world.shields - damage);
+  world.safe = SAFE_AFTER_HIT;
+  if (!world.shields) {
+    world.over = true;
+    world.shots = [];
+    world.missiles = [];
+    explode(world, { x: ship.x, y: ship.y, vx: 0, vy: 0, r: SHIP_RADIUS, hp: 0, flash: 0, corners: [] }, rand);
+  }
 }
 
 /** The ship flying into something costs shields, and what it hit blows up with no points. */
@@ -96,22 +227,40 @@ function crash(world: World, ship: Ship, rand: () => number): void {
   const things = world.ufo ? [world.ufo, ...world.targets] : world.targets;
   const hit = things.find((t) => Math.hypot(t.x - ship.x, t.y - ship.y) <= t.r * 0.85 + SHIP_RADIUS);
   if (!hit) return;
-  const saucer = hit === world.ufo;
-  world.shields = Math.max(0, world.shields - (saucer ? DAMAGE.ufo : hit.corners ? DAMAGE.rock : DAMAGE.dot));
-  world.safe = SAFE_AFTER_HIT;
-  explode(world, hit, rand);
-  if (saucer) {
-    world.ufo = null;
-    world.ufoIn = ufoWait(rand);
-  } else {
-    world.targets.splice(world.targets.indexOf(hit), 1);
-    world.respawn = RESPAWN_GAP;
+  const damage = hit === world.ufo ? DAMAGE.ufo : hit.size === "giant" ? DAMAGE.giant : hit.corners ? DAMAGE.rock : DAMAGE.dot;
+  destroy(world, hit, rand);
+  harm(world, ship, damage, rand);
+}
+
+/** The saucer takes pot shots, and missiles already fired fly on. */
+function flyMissiles(world: World, ship: Ship | null, dt: number, rand: () => number): void {
+  const u = world.ufo;
+  if (u && ship && !world.over) {
+    u.fireIn -= dt;
+    // Only while it is on screen.
+    if (u.fireIn <= 0 && u.x > 0 && u.x < world.w) {
+      const a = Math.atan2(ship.y - u.y, ship.x - u.x) + (rand() - 0.5) * 2 * MISSILE_SPREAD;
+      world.missiles.push({ x: u.x, y: u.y, vx: Math.cos(a) * MISSILE_SPEED, vy: Math.sin(a) * MISSILE_SPEED });
+      u.fireIn = between(MISSILE_GAP, rand);
+    }
   }
-  if (!world.shields) {
-    world.over = true;
-    world.shots = [];
-    explode(world, { x: ship.x, y: ship.y, vx: 0, vy: 0, r: SHIP_RADIUS, hp: 0, flash: 0, corners: [] }, rand);
+  world.missiles = world.missiles.filter((m) => {
+    m.x += m.vx * dt;
+    m.y += m.vy * dt;
+    return m.x > -10 && m.x < world.w + 10 && m.y > -10 && m.y < world.h + 10;
+  });
+  if (!ship || world.over) return;
+  if (world.barrier) {
+    // Missiles stop at the barrier.
+    world.missiles = world.missiles.filter((m) => Math.hypot(m.x - ship.x, m.y - ship.y) > MISSILE_RADIUS + BARRIER_RADIUS);
+    return;
   }
+  if (world.safe) return;
+  const struck = world.missiles.findIndex((m) => Math.hypot(m.x - ship.x, m.y - ship.y) <= MISSILE_RADIUS + SHIP_RADIUS);
+  if (struck < 0) return;
+  const [m] = world.missiles.splice(struck, 1);
+  world.rings.push({ x: m.x, y: m.y, r: 4, life: RING_LIFE });
+  harm(world, ship, DAMAGE.missile, rand);
 }
 
 function flyUfo(world: World, dt: number, rand: () => number): void {
@@ -138,10 +287,17 @@ const RESPAWN_GAP = 0.9;
 
 export const targetCount = (w: number, h: number) => Math.min(40, Math.max(8, Math.round((w * h) / 42000)));
 
-/** A new target, anywhere in the window or just outside an edge and drifting in. */
-export function makeTarget(w: number, h: number, anywhere: boolean, rand: () => number = Math.random): Target {
-  const rock = rand() < ROCK_SHARE;
-  const r = (3.5 + rand() * 3) * (rock ? 2 : 1);
+export type Kind = "dot" | "rock" | "mid" | "giant";
+
+/**
+ * A new target, anywhere in the window or just outside an edge and drifting in. Without a kind
+ * it is a dot or a rock by chance.
+ */
+export function makeTarget(w: number, h: number, anywhere: boolean, rand: () => number = Math.random, kind?: Kind): Target {
+  const chance = rand();
+  const what = kind ?? (chance < ROCK_SHARE ? "rock" : "dot");
+  const rock = what !== "dot";
+  const r = what === "giant" ? GIANT_RADIUS + rand() * 8 : (3.5 + rand() * 3) * (rock ? 2 : 1);
   const speed = 6 + rand() * 12;
   let x = rand() * w;
   let y = rand() * h;
@@ -155,9 +311,10 @@ export function makeTarget(w: number, h: number, anywhere: boolean, rand: () => 
   }
   const target: Target = { x, y, r, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, hp: HITS, flash: 0 };
   if (rock) {
-    target.hp = ROCK_HITS;
+    target.hp = what === "giant" ? GIANT_HITS : ROCK_HITS;
+    if (what === "giant" || what === "mid") target.size = what;
     // Corners alternate roughly out and in, which keeps every rock jagged.
-    const count = 9 + Math.floor(rand() * 4);
+    const count = (what === "giant" ? 15 : 9) + Math.floor(rand() * 4);
     target.corners = Array.from({ length: count }, (_, i) => (i % 2 ? 0.52 : 1) + rand() * 0.32);
     target.angle = rand() * Math.PI * 2;
     target.spin = (rand() - 0.5) * 1.2;
@@ -167,12 +324,14 @@ export function makeTarget(w: number, h: number, anywhere: boolean, rand: () => 
 
 export function createWorld(w: number, h: number): World {
   const targets = Array.from({ length: targetCount(w, h) }, () => makeTarget(w, h, true));
-  return { w, h, targets, shots: [], sparks: [], rings: [], reload: 0, respawn: RESPAWN_GAP, game: false, score: 0, ufo: null, ufoIn: UFO_WAIT[0], shields: SHIELDS, safe: 0, over: false };
+  return { w, h, targets, shots: [], sparks: [], rings: [], reload: 0, respawn: RESPAWN_GAP, game: false, score: 0, ufo: null, ufoIn: UFO_WAIT[0], shields: SHIELDS, safe: 0, over: false, missiles: [], giantIn: GIANT_WAIT[0], barrier: 0 };
 }
 
 export function resizeWorld(world: World, w: number, h: number): void {
   world.w = w;
   world.h = h;
+  // A game keeps what is in play and tops itself up.
+  if (world.game) return;
   const want = targetCount(w, h);
   while (world.targets.length < want) world.targets.push(makeTarget(w, h, true));
   world.targets.length = want;
@@ -190,7 +349,7 @@ export function aim(world: World, ship: Ship): Target | null {
 }
 
 function explode(world: World, t: Target, rand: () => number): void {
-  const pieces = t === world.ufo ? 40 : t.corners ? 28 : 16;
+  const pieces = t === world.ufo || t.size === "giant" ? 44 : t.corners ? 28 : 16;
   for (let i = 0; i < pieces; i++) {
     const a = (i / pieces) * Math.PI * 2 + rand() * 0.4;
     const v = 40 + rand() * 130;
@@ -208,6 +367,7 @@ export function update(world: World, ship: Ship | null, dt: number, rand: () => 
     t.x += t.vx * dt;
     t.y += t.vy * dt;
     t.flash = Math.max(0, t.flash - dt);
+    if (t.fresh) t.fresh = Math.max(0, t.fresh - dt);
     if (t.spin) t.angle = (t.angle ?? 0) + t.spin * dt;
     // Off one side, back on the other.
     const m = t.r + 4;
@@ -218,7 +378,12 @@ export function update(world: World, ship: Ship | null, dt: number, rand: () => 
   if (world.game) flyUfo(world, dt, rand);
 
   world.safe = Math.max(0, world.safe - dt);
-  if (world.game && !world.over && ship && !world.safe) crash(world, ship, rand);
+  world.barrier = Math.max(0, world.barrier - dt);
+  if (world.game && !world.over && ship) {
+    if (world.barrier) ram(world, ship, rand);
+    else if (!world.safe) crash(world, ship, rand);
+  }
+  if (world.game) flyMissiles(world, ship, dt, rand);
   // A wrecked ship does not fire.
   if (world.over) ship = null;
 
@@ -253,18 +418,7 @@ export function update(world: World, ship: Ship | null, dt: number, rand: () => 
     if (!hit) return s.life > 0;
     hit.hp -= 1;
     hit.flash = 0.08;
-    if (hit.hp <= 0) {
-      explode(world, hit, rand);
-      const saucer = hit === world.ufo;
-      if (world.game) world.score += saucer ? POINTS.ufo : hit.corners ? POINTS.rock : POINTS.dot;
-      if (saucer) {
-        world.ufo = null;
-        world.ufoIn = ufoWait(rand);
-      } else {
-        world.targets.splice(world.targets.indexOf(hit), 1);
-        world.respawn = RESPAWN_GAP;
-      }
-    }
+    if (hit.hp <= 0) takeOut(world, hit, rand);
     return false;
   });
 
@@ -282,12 +436,6 @@ export function update(world: World, ship: Ship | null, dt: number, rand: () => 
     return ring.life > 0;
   });
 
-  if (world.targets.length < targetCount(w, h)) {
-    world.respawn -= dt;
-    if (world.respawn <= 0) {
-      world.targets.push(makeTarget(w, h, false, rand));
-      world.respawn = RESPAWN_GAP;
-    }
-  }
+  replenish(world, dt, rand);
   return locked && (locked === world.ufo || world.targets.includes(locked)) ? locked : null;
 }

@@ -5,7 +5,7 @@ import { isPlayKey, usePlay } from "../src/fx/usePlay";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const combo = { code: "KeyB", key: "B", ctrlKey: true, altKey: true, shiftKey: true, metaKey: false };
+const combo = { code: "KeyA", key: "a", ctrlKey: true, altKey: true, shiftKey: false, metaKey: false };
 
 let playing = false;
 let root: ReturnType<typeof createRoot>;
@@ -34,6 +34,9 @@ describe("hidden play mode", () => {
     expect(isPlayKey(combo, true)).toBe(false);
     expect(isPlayKey({ ...combo, ctrlKey: false, metaKey: true }, true)).toBe(true);
     expect(isPlayKey({ ...combo, altKey: false }, false)).toBe(false);
+    expect(isPlayKey({ ...combo, shiftKey: true }, false)).toBe(false);
+    // The AltGr key, used to type letters such as á.
+    expect(isPlayKey({ ...combo, getModifierState: (k: string) => k === "AltGraph" }, false)).toBe(false);
   });
 
   it("starts on the hidden key and any key ends it without reaching the app", async () => {

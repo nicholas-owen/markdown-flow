@@ -99,7 +99,7 @@ describe("shortcut fixes", () => {
     for (const mac of [true, false]) {
       const ids = editorShortcuts(mac).map((s) => s.id);
       expect(new Set(ids).size).toBe(ids.length);
-      expect(editorShortcuts(mac).some((s) => s.keys.includes("Shift+B") && s.keys.includes("Alt"))).toBe(false);
+      expect(editorShortcuts(mac).some((s) => s.keys === "Mod+Alt+A")).toBe(false);
     }
   });
 });

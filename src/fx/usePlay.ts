@@ -3,13 +3,15 @@ import { isMac } from "../commands/keys";
 
 const MODIFIERS = new Set(["Control", "Shift", "Alt", "Meta", "AltGraph"]);
 
-/** The hidden key: Ctrl+Alt+Shift+B, or Cmd+Option+Shift+B on macOS. */
+/** The hidden key: Ctrl+Alt+A, or Cmd+Option+A on macOS. */
 export function isPlayKey(
-  e: Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
+  e: Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"> & { getModifierState?: (key: string) => boolean },
   mac = isMac(),
 ): boolean {
-  // e.code, because Option and AltGr change which character the key types.
-  return e.code === "KeyB" && e.altKey && e.shiftKey && (mac ? e.metaKey : e.ctrlKey);
+  // The AltGr key types letters such as á with A, so it does not count.
+  if (e.getModifierState?.("AltGraph")) return false;
+  // e.code, because Option and Ctrl+Alt can change which character the key types.
+  return e.code === "KeyA" && e.altKey && !e.shiftKey && (mac ? e.metaKey : e.ctrlKey);
 }
 
 /** Takes a key during play; returns false to let it end play mode as usual. */

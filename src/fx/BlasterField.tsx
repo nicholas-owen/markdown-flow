@@ -1,5 +1,5 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
-import { createWorld, resizeWorld, RING_LIFE, setGame, SHIELDS, Target, Ufo, update, World } from "./blaster";
+import { BARRIER_RADIUS, createWorld, GIANT_HITS, resizeWorld, RING_LIFE, setGame, SHIELDS, stock, Target, Ufo, update, World } from "./blaster";
 import { NAME_LENGTH, Over, pressKey } from "./gameOver";
 import type { PlayKeys } from "./usePlay";
 import { Entry, KEEP, loadScores, NO_NAME, placeFor, recordScore, withScore } from "./scores";
@@ -51,6 +51,7 @@ export default function BlasterField({ enabled, game = false, keys }: {
       saved = false;
       root.classList.remove("game-over");
       setGame(world, game);
+      stock(world);
     };
     const onKey: PlayKeys = (e) => {
       if (!over || !world || e.ctrlKey || e.metaKey || e.altKey) return false;
@@ -102,7 +103,7 @@ export default function BlasterField({ enabled, game = false, keys }: {
     };
 
     /** A rock is only its jagged outline. */
-    const outline = ({ x, y, r, corners = [], angle = 0 }: Target) => {
+    const outline = ({ x, y, r, corners = [], angle = 0, size, hp }: Target) => {
       ctx.beginPath();
       corners.forEach((out, i) => {
         const a = angle + (i / corners.length) * Math.PI * 2;
@@ -111,6 +112,17 @@ export default function BlasterField({ enabled, game = false, keys }: {
       });
       ctx.closePath();
       ctx.stroke();
+      if (size !== "giant") return;
+      // Cracks spread from the middle of a giant as it takes damage.
+      const cracks = Math.floor((1 - hp / GIANT_HITS) * 7);
+      for (let i = 0; i < cracks; i++) {
+        const a = angle + i * 2.4;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Math.cos(a) * r * 0.35, y + Math.sin(a) * r * 0.35);
+        ctx.lineTo(x + Math.cos(a + 0.35) * r * 0.7, y + Math.sin(a + 0.35) * r * 0.7);
+        ctx.stroke();
+      }
     };
 
     const oval = (x: number, y: number, rx: number, ry: number, from = 0, to = Math.PI * 2) => {
@@ -210,6 +222,25 @@ export default function BlasterField({ enabled, game = false, keys }: {
       line("Esc to leave", top + 278, 12, `rgba(${dot},0.7)`, 500);
     };
 
+    /** A pulsing ring of light round the ship; it blinks fast when about to run out. */
+    const drawBarrier = (left: number, t: number) => {
+      if (left < 2.5 && Math.floor(t / 90) % 2) return;
+      const pulse = 0.5 + 0.5 * Math.sin(t / 110);
+      ctx.save();
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 10 + pulse * 18;
+      ctx.beginPath();
+      ctx.arc(ship.x, ship.y, BARRIER_RADIUS + pulse * 2, 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = 0.1 + pulse * 0.2;
+      ctx.fill();
+      ctx.globalAlpha = 0.55 + pulse * 0.45;
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = accent;
+      ctx.stroke();
+      ctx.restore();
+    };
+
     const drawShip = () => {
       ctx.save();
       ctx.translate(ship.x, ship.y);
@@ -304,9 +335,21 @@ export default function BlasterField({ enabled, game = false, keys }: {
       ctx.globalAlpha = 1;
 
       if (world.ufo) drawUfo(world.ufo);
+      // Missiles: an orange head with a short tail.
+      ctx.strokeStyle = ctx.fillStyle = "#f97316";
+      ctx.lineWidth = 2;
+      for (const m of world.missiles) {
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y);
+        ctx.lineTo(m.x - m.vx * 0.07, m.y - m.vy * 0.07);
+        ctx.stroke();
+        circle(m.x, m.y, 3);
+      }
       // The ship flickers while it cannot be hurt, and is gone once wrecked.
       const flicker = world.game && world.safe > 0 && Math.floor(t / 90) % 2 === 0;
-      if (pointer.on && !over && !flicker) drawShip();
+      const barrier = world.game && world.barrier > 0;
+      if (pointer.on && !over && barrier) drawBarrier(world.barrier, t);
+      if (pointer.on && !over && (barrier || !flicker)) drawShip();
       if (over) drawOver(world.score, world.w, world.h, t);
       else if (world.game) {
         ctx.font = "600 22px 'JetBrains Mono Variable', monospace";

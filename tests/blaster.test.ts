@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createWorld, FIRE_RADIUS, HITS, makeTarget, makeUfo, POINTS, ROCK_HITS, setGame, SHIELDS, targetCount, update, World } from "../src/fx/blaster";
+import {
+  BARRIER_TIME, createWorld, DAMAGE, FIRE_RADIUS, gameCounts, GIANT_HITS, HITS, makeTarget, makeUfo, MISSILE_SPEED, PIECES, POINTS,
+  ROCK_HITS, setGame, SHIELDS, stock, targetCount, update, World,
+} from "../src/fx/blaster";
 
 /** A window with one still target at (300, 300). */
 function oneTarget(): World {
@@ -66,7 +69,9 @@ describe("blaster play mode", () => {
   it("scores 50 for a dot and 200 for a rock", () => {
     for (const [corners, points] of [[undefined, POINTS.dot], [[1, 0.6, 1, 0.6], POINTS.rock]] as const) {
       const world = game(corners ? [...corners] : undefined);
-      run(world, { x: 200, y: 300 }, 0.7);
+      const first = world.targets[0];
+      // Stop as it breaks, before the pieces are shot too.
+      for (let i = 0; i < 90 && world.targets.includes(first); i++) update(world, { x: 200, y: 300 }, 1 / 60);
       expect(world.score).toBe(points);
     }
   });
@@ -122,7 +127,8 @@ describe("blaster shields", () => {
     expect(crashed().shields).toBe(SHIELDS - 1);
     const world = crashed([1, 0.6, 1, 0.6]);
     expect(world.shields).toBe(SHIELDS - 2);
-    expect(world.targets).toHaveLength(0);
+    expect(world.targets).toHaveLength(PIECES); // it breaks into dots
+    expect(world.targets.every((t) => !t.corners)).toBe(true);
     expect(world.score).toBe(0);
   });
 
@@ -153,5 +159,130 @@ describe("blaster shields", () => {
     update(world, { x: 300, y: 300 }, 1 / 60);
     expect(world.shields).toBe(SHIELDS);
     expect(world.targets).toHaveLength(1);
+  });
+});
+
+describe("blaster giants and missiles", () => {
+  const game = () => {
+    const world = createWorld(800, 600);
+    setGame(world, true);
+    world.ufoIn = world.giantIn = 999;
+    world.safe = 0;
+    world.targets = [];
+    world.respawn = 999;
+    return world;
+  };
+
+  it("plays with twice the dots and one or two giants", () => {
+    const world = createWorld(800, 600);
+    setGame(world, true);
+    stock(world);
+    const { dots, rocks } = gameCounts(800, 600);
+    expect(dots).toBe((targetCount(800, 600) - rocks) * 2);
+    expect(world.targets.filter((t) => !t.corners)).toHaveLength(dots);
+    expect(world.targets.filter((t) => t.corners && !t.size)).toHaveLength(rocks);
+    const giants = world.targets.filter((t) => t.size === "giant");
+    expect([1, 2]).toContain(giants.length);
+    expect(giants[0].hp).toBe(GIANT_HITS);
+    expect(giants[0].r).toBeGreaterThan(25);
+  });
+
+  it("breaks a giant into middle rocks, and each of those into dots", () => {
+    const world = game();
+    const giant = makeTarget(800, 600, true, () => 0.5, "giant");
+    Object.assign(giant, { x: 300, y: 300, vx: 0, vy: 0, hp: 1 });
+    world.targets = [giant];
+    update(world, { x: 220, y: 300 }, 1 / 60);
+    for (let i = 0; i < 20 && world.targets.includes(giant); i++) update(world, { x: 220, y: 300 }, 1 / 60);
+    expect(world.targets.map((t) => t.size)).toEqual(Array(PIECES).fill("mid"));
+    expect(world.score).toBe(POINTS.giant);
+
+    const mid = world.targets[0];
+    Object.assign(mid, { x: 600, y: 300, vx: 0, vy: 0, hp: 1 });
+    world.targets = [mid];
+    world.shots = [];
+    for (let i = 0; i < 30 && world.targets.includes(mid); i++) update(world, { x: 520, y: 300 }, 1 / 60);
+    expect(world.targets).toHaveLength(PIECES);
+    expect(world.targets.every((t) => !t.corners)).toBe(true);
+  });
+
+  it("breaks an ordinary rock into dots too, but not outside a game", () => {
+    for (const playing of [true, false]) {
+      const world = game();
+      world.game = playing;
+      const rock = makeTarget(800, 600, true, () => 0.5, "rock");
+      Object.assign(rock, { x: 300, y: 300, vx: 0, vy: 0, hp: 1 });
+      world.targets = [rock];
+      for (let i = 0; i < 30 && world.targets.includes(rock); i++) update(world, { x: 220, y: 300 }, 1 / 60);
+      expect(world.targets).toHaveLength(playing ? PIECES : 0);
+      expect(world.targets.every((t) => !t.corners)).toBe(true);
+    }
+  });
+
+  it("has the saucer fire slow missiles that fly straight and can be dodged", () => {
+    const world = game();
+    world.ufo = makeUfo(800, 600, () => 0.3);
+    Object.assign(world.ufo, { x: 400, fireIn: 0 });
+    update(world, { x: 100, y: 500 }, 1 / 60);
+    expect(world.missiles).toHaveLength(1);
+    const m = world.missiles[0];
+    expect(Math.hypot(m.vx, m.vy)).toBeCloseTo(MISSILE_SPEED);
+    const { vx, vy } = m;
+    world.ufo = null;
+    update(world, { x: 700, y: 100 }, 0.5);
+    expect([m.vx, m.vy]).toEqual([vx, vy]);
+    expect(world.shields).toBe(SHIELDS);
+  });
+
+  it("loses a shield to a missile that reaches the ship", () => {
+    const world = game();
+    world.missiles = [{ x: 290, y: 300, vx: MISSILE_SPEED, vy: 0 }];
+    update(world, { x: 300, y: 300 }, 1 / 60);
+    expect(world.shields).toBe(SHIELDS - DAMAGE.missile);
+    expect(world.missiles).toHaveLength(0);
+  });
+});
+
+describe("blaster barrier", () => {
+  const game = () => {
+    const world = createWorld(800, 600);
+    setGame(world, true);
+    world.ufoIn = world.giantIn = world.respawn = 999;
+    world.safe = 0;
+    world.targets = [];
+    return world;
+  };
+
+  it("is won by shooting down the saucer, and lasts ten seconds", () => {
+    const world = game();
+    world.ufo = makeUfo(800, 600, () => 0.3);
+    Object.assign(world.ufo, { x: 400, hp: 1, fireIn: 99 });
+    for (let i = 0; i < 40 && world.ufo; i++) update(world, { x: world.ufo.x, y: world.ufo.y + 80 }, 1 / 60);
+    expect(world.barrier).toBeGreaterThan(BARRIER_TIME - 0.1);
+    run(world, null, BARRIER_TIME + 0.1);
+    expect(world.barrier).toBe(0);
+  });
+
+  it("breaks a giant one stage per touch, at no cost, and scores it", () => {
+    const world = game();
+    world.barrier = BARRIER_TIME;
+    const giant = makeTarget(800, 600, true, () => 0.5, "giant");
+    Object.assign(giant, { x: 300, y: 300, vx: 0, vy: 0 });
+    world.targets = [giant];
+    update(world, { x: 300, y: 300 }, 1 / 60);
+    expect(world.targets.map((t) => t.size)).toEqual(Array(PIECES).fill("mid"));
+    expect(world.score).toBe(POINTS.giant);
+    update(world, { x: 300, y: 300 }, 1 / 60);
+    expect(world.targets).toHaveLength(PIECES); // still fresh
+    expect(world.shields).toBe(SHIELDS);
+  });
+
+  it("stops missiles", () => {
+    const world = game();
+    world.barrier = BARRIER_TIME;
+    world.missiles = [{ x: 290, y: 300, vx: MISSILE_SPEED, vy: 0 }];
+    update(world, { x: 300, y: 300 }, 1 / 60);
+    expect(world.missiles).toHaveLength(0);
+    expect(world.shields).toBe(SHIELDS);
   });
 });
