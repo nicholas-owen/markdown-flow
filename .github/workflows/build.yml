@@ -186,17 +186,23 @@ jobs:
       # SHA-256 of every file this runner built, so people can check a download against the
       # release page. The paths come from the build step, through the environment, never
       # pasted into the script.
+      #
+      # Two copies of the list: SUMS, published, with "\n" line ends so `sha256sum -c` reads it
+      # anywhere; and ATTEST, for the provenance step, with this runner's own line ends,
+      # because that action splits the list on them ("\r\n" on Windows).
       - name: Checksums
         shell: bash
         env:
           PATHS: ${{ steps.tauri.outputs.artifactPaths }}
           SUMS: SHA256SUMS-${{ matrix.os }}.txt
+          ATTEST: attest-subjects-${{ matrix.os }}.txt
         run: |
           node -e '
-            const fs = require("fs"), crypto = require("crypto"), path = require("path");
+            const fs = require("fs"), crypto = require("crypto"), path = require("path"), os = require("os");
             const files = JSON.parse(process.env.PATHS).filter((f) => fs.statSync(f).isFile());
             const lines = files.map((f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex") + "  " + path.basename(f));
             fs.writeFileSync(process.env.SUMS, lines.join("\n") + "\n");
+            fs.writeFileSync(process.env.ATTEST, lines.join(os.EOL) + os.EOL);
           '
           cat "$SUMS"
 
@@ -205,7 +211,7 @@ jobs:
       - name: Build provenance
         uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
         with:
-          subject-checksums: SHA256SUMS-${{ matrix.os }}.txt
+          subject-checksums: attest-subjects-${{ matrix.os }}.txt
 
       - name: Attach checksums to the draft release
         shell: bash
