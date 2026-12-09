@@ -2,16 +2,32 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const disk = vi.hoisted(() => ({ files: {} as Record<string, string> }));
+const disk = vi.hoisted(() => ({
+  files: {} as Record<string, string>,
+  /** Runs after each read: lets a test change the file between the app's check and its write. */
+  afterRead: null as null | ((p: string) => void),
+  /** Recovery copies, by tab id: what the app's draft commands would keep on disk. */
+  drafts: {} as Record<string, string>,
+  remembered: [] as string[],
+}));
 
 vi.mock("../src/workspace/fs", () => ({
   isTauri: () => true,
   baseName: (p: string) => p.split(/[\\/]/).pop() ?? p,
   readText: async (p: string) => {
     if (!(p in disk.files)) throw new Error("not found");
-    return disk.files[p];
+    const text = disk.files[p];
+    disk.afterRead?.(p);
+    return text;
   },
-  writeText: async (p: string, t: string) => { disk.files[p] = t; },
+  // Like the app's save command: with `expected`, refuses to overwrite a file that changed.
+  writeText: async (p: string, t: string, expected?: string) => {
+    if (expected !== undefined && p in disk.files && disk.files[p] !== expected && disk.files[p] !== t) {
+      throw Object.assign(new Error("The file was changed outside the app"), { kind: "conflict" });
+    }
+    disk.files[p] = t;
+  },
+  isSaveConflict: (e: unknown) => (e as { kind?: string })?.kind === "conflict",
   pickFilePath: async () => null,
   pickSavePath: async () => null,
   pickFolder: async () => null,
@@ -20,6 +36,13 @@ vi.mock("../src/workspace/fs", () => ({
   confirmDiscard: async () => true,
   pickFileWeb: async () => null,
   downloadWeb: () => {},
+  rememberAccess: async (p: string) => { disk.remembered.push(p); },
+  drafts: {
+    save: async (id: string, text: string) => { disk.drafts[id] = text; },
+    load: async (id: string) => disk.drafts[id] ?? null,
+    keep: async (ids: string[]) => { for (const id of Object.keys(disk.drafts)) if (!ids.includes(id)) delete disk.drafts[id]; },
+    clear: async () => { disk.drafts = {}; },
+  },
 }));
 
 import { useWorkspace } from "../src/workspace/useWorkspace";
@@ -40,6 +63,9 @@ const tick = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(
 beforeEach(async () => {
   localStorage.clear();
   disk.files = { "C:\\notes\\a.md": "original" };
+  disk.afterRead = null;
+  disk.drafts = {};
+  disk.remembered = [];
   root = createRoot(document.createElement("div"));
   await act(async () => { root.render(createElement(Probe)); });
   await tick();
@@ -123,5 +149,101 @@ describe("external change handling in the workspace", () => {
     await tick(1300);
     expect(disk.files[PATH]).toBe("second");
     expect(doc().conflict).toBeNull();
+  });
+
+  // The app checks the file, then writes it. Another program can change it in between; the
+  // save command checks again at the moment of writing, so that change is not lost.
+  const changeRightAfterTheCheck = () => {
+    disk.afterRead = (p) => {
+      disk.afterRead = null;
+      disk.files[p] = "changed in between";
+    };
+  };
+
+  it("Save does not overwrite a change made between its check and its write", async () => {
+    await act(async () => { ws.setAutosave(false); });
+    await act(async () => { await ws.openPath(PATH); });
+    await act(async () => { ws.setText(doc().id, "my edit"); });
+    changeRightAfterTheCheck();
+    let ok = true;
+    await act(async () => { ok = await ws.save(doc().id); });
+    expect(ok).toBe(false);
+    expect(disk.files[PATH]).toBe("changed in between");
+    expect(doc().conflict).toEqual({ diskText: "changed in between" });
+    expect(doc().text).toBe("my edit");
+  });
+
+  it("autosave does not overwrite it either", async () => {
+    await act(async () => { await ws.openPath(PATH); });
+    await act(async () => { ws.setText(doc().id, "my edit"); });
+    changeRightAfterTheCheck();
+    await tick(1300);
+    expect(disk.files[PATH]).toBe("changed in between");
+    expect(doc().conflict).toEqual({ diskText: "changed in between" });
+  });
+});
+
+describe("crash recovery and remembered access", () => {
+  const PATH = "C:\\notes\\a.md";
+  const session = () => JSON.parse(localStorage.getItem("mf-session") ?? "null");
+  /** Waits (up to ~3 s) for the session and drafts to be written: timing varies under load. */
+  const until = async (check: () => void) => {
+    for (let i = 0; i < 60; i++) {
+      try { check(); return; } catch { await tick(50); }
+    }
+    check();
+  };
+
+  it("keeps unsaved text in a draft file, never in the page's storage", async () => {
+    await act(async () => { await ws.openPath(PATH); });
+    await act(async () => { ws.setAutosave(false); });
+    await act(async () => { ws.setText(doc().id, "secret unsaved words"); });
+    await until(() => {
+      expect(Object.values(disk.drafts)).toEqual(["secret unsaved words"]);
+      expect(session().tabs[0]).toMatchObject({ path: PATH, draftId: doc().id });
+    });
+    expect(localStorage.getItem("mf-session")).not.toContain("secret");
+  });
+
+  it("deletes the draft once the tab is saved", async () => {
+    await act(async () => { await ws.openPath(PATH); });
+    await act(async () => { ws.setAutosave(false); });
+    await act(async () => { ws.setText(doc().id, "edit"); });
+    await until(() => expect(Object.keys(disk.drafts)).toHaveLength(1));
+    await act(async () => { await ws.save(doc().id); });
+    await until(() => expect(disk.drafts).toEqual({}));
+  });
+
+  it("keeps no drafts when recovery is turned off, and deletes those it had", async () => {
+    await act(async () => { await ws.openPath(PATH); });
+    await act(async () => { ws.setAutosave(false); });
+    await act(async () => { ws.setText(doc().id, "edit"); });
+    await until(() => expect(Object.keys(disk.drafts)).toHaveLength(1));
+    await act(async () => { ws.setRecovery(false); });
+    await act(async () => { ws.setText(doc().id, "more"); });
+    await until(() => {
+      expect(disk.drafts).toEqual({});
+      expect(session().tabs[0].draftId).toBeNull();
+    });
+  });
+
+  it("remembers a file the user opened", async () => {
+    await act(async () => { await ws.openPath(PATH); });
+    expect(disk.remembered).toContain(PATH);
+  });
+
+  it("restores a draft, and moves an old inline draft out of the page's storage", async () => {
+    await act(async () => { root.unmount(); });
+    localStorage.setItem("mf-session", JSON.stringify({ folder: null, active: 0, tabs: [
+      { path: PATH, name: "a.md", draft: "old inline draft" },
+    ] }));
+    root = createRoot(document.createElement("div"));
+    await act(async () => { root.render(createElement(Probe)); });
+    await until(() => {
+      expect(doc().text).toBe("old inline draft");
+      expect(Object.values(disk.drafts)).toEqual(["old inline draft"]);
+      expect(localStorage.getItem("mf-session")).not.toContain("old inline draft");
+    });
+    expect(doc().savedText).toBe("original");
   });
 });

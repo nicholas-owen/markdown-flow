@@ -35,11 +35,30 @@ markdown-flow is free and open source, and its installers are not signed with a 
 
 Only download from the official [releases page](https://github.com/nicholas-owen/markdown-flow/releases). The full source is in this repository if you would rather read or build it yourself.
 
+**Checking a download:** each release lists a `SHA256SUMS-…` file with the checksum of every installer, and the installers carry signed build provenance from GitHub, which the [GitHub CLI](https://cli.github.com) can check:
+
+```powershell
+gh attestation verify <installer file> --repo nicholas-owen/markdown-flow
+```
+
 ### Updates
 
 markdown-flow checks the releases page for a newer version a few seconds after it starts, and shows a bar with **Update and restart** when there is one. The only thing it contacts is GitHub, to read the release information; nothing about you or your notes is sent. You can also run **Check for updates** from the command palette (`Ctrl+P`), or turn the automatic check off there.
 
 On Linux only the AppImage updates itself; the `.deb` and `.rpm` packages are updated by downloading the new package. Any version can also be installed by hand over the old one, and your settings and open tabs are kept.
+
+**Updating from 0.4 to 0.5:** open your folder once more after updating (**Open folder**). Version 0.5 keeps a short list of recent folders instead of every folder ever opened; see [Privacy](#privacy).
+
+### Privacy
+
+markdown-flow keeps your notes on your computer and loads nothing from the web on its own:
+
+- **Pictures from the web** in a note show a placeholder naming the website. Click **Show** to load pictures from that website until the app closes. Pictures saved beside a note show straight away; pictures on network shares never do.
+- **Exported HTML and PDF** contain their pictures, so opening an export loads nothing from the web. Pictures from websites you did not choose to show become links, unless you turn on **Web pictures in exports**.
+- **Recent folders:** the app remembers up to 10 folders and 30 files you opened, and forgets any not used for 60 days, so they reopen after a restart.
+- **Recovery copies:** unsaved changes are kept in the app's own data folder until you save or close the tab (30 days at most), so they come back after a crash.
+
+All of these are in **Settings → Privacy** (the purple **M** at the top left, then **Settings…**, or `Ctrl+,`), where you can also turn recovery copies off, delete them, or forget folder access.
 
 ### GitHub repositories (desktop app)
 
@@ -93,7 +112,7 @@ Most people should use the installers above. To build or change the app yourself
 
 **Prerequisites**
 
-- Node.js 20+ and npm
+- Node.js 20.19+ or 22.12+, and npm
 - Rust (stable) via <https://rustup.rs>
 - Windows: Microsoft C++ Build Tools ("Desktop development with C++") and WebView2 (preinstalled on Windows 11)
 - Linux: `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev`, `patchelf`
@@ -119,3 +138,7 @@ markdown-flow is free software under the [GNU Affero General Public Licence v3](
 The licence covers the code, not the brand. The name "markdown-flow", the logo, the 流 mark and the icon are reserved: a fork or rebuild must use its own name and logo and must not present itself as the official app. See [NOTICE](NOTICE) for the exact terms.
 
 Your documents, and anything you export from them, belong to you and are not covered by this licence.
+
+## Security
+
+To report a security problem, please don't open an issue. Use GitHub's private reporting instead: **[Report a vulnerability](https://github.com/nicholas-owen/markdown-flow/security/advisories/new)**. Say what you found, which version you use (in About), and how to reproduce it.

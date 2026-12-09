@@ -150,6 +150,11 @@ html[data-play="on"], html[data-play="on"] * { cursor: none !important; }
 .ProseMirror tr:first-child th, .ProseMirror tr:first-child td { border-top: 0; background: var(--surface-sunken); font-weight: 600; }
 .ProseMirror hr { border: 0; border-top: 1px solid var(--border); margin: 20px 0; }
 .ProseMirror img { max-width: 100%; border-radius: 8px; }
+.md-image { display: inline-block; max-width: 100%; }
+.img-blocked { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 12px; border: 1px dashed var(--border); border-radius: 8px; background: var(--surface-sunken); font-size: 13px; max-width: 100%; }
+.img-blocked .img-alt { font-weight: 600; }
+.img-blocked .img-why { color: var(--text-muted); overflow-wrap: anywhere; }
+.img-blocked .img-show { font: inherit; font-size: 12.5px; padding: 2px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: inherit; cursor: pointer; }
 
 .label { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); font-weight: 600; }
 
@@ -498,6 +503,7 @@ html[data-focus="on"] .fx-canvas, html[data-focus="on"] .block-hl { display: non
 .sd-close:hover { background: var(--surface-sunken); color: var(--text); }
 .sd-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--border); font-size: 13.5px; }
 .sd-body h3 + .sd-row { border-top: 0; }
+.sd-paths { margin: 0 0 8px; padding-left: 18px; overflow-wrap: anywhere; }
 .sd-text { min-width: 0; }
 .sd-text .muted { margin-top: 2px; }
 .sd-control { display: flex; align-items: center; gap: 8px; flex: none; }

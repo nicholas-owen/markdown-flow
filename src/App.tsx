@@ -269,7 +269,7 @@ export default function App() {
     {find && <FindBar target={find.target} replacing={find.replacing} nonce={find.nonce} onClose={() => setFind(null)} />}
     {focus ? (
       <FocusMode text={fm.body} onExit={() => setFocus(false)}>
-        <VisualEditor key={active.id} value={fm.body} onChange={setBody} registerApi={sync.registerVisual} links={links} />
+        <VisualEditor key={active.id} value={fm.body} onChange={setBody} registerApi={sync.registerVisual} links={links} docPath={active.path} />
       </FocusMode>
     ) : (
     <div className="shell">
@@ -424,7 +424,7 @@ export default function App() {
         )}
         {showVisual && (
           <section className="card pane visual" data-pane="visual" aria-label="Visual editor">
-            <VisualEditor key={active.id} value={fm.body} onChange={setBody} registerApi={sync.registerVisual} links={links} />
+            <VisualEditor key={active.id} value={fm.body} onChange={setBody} registerApi={sync.registerVisual} links={links} docPath={active.path} />
           </section>
         )}
       </main>
@@ -460,6 +460,9 @@ export default function App() {
         onClose={() => setSettings(null)}
         autosave={ws.autosave}
         onAutosave={ws.setAutosave}
+        recovery={ws.recovery}
+        onRecovery={ws.setRecovery}
+        onClearRecovery={ws.clearRecovery}
         layout={diagrams.layout}
         onLayout={diagrams.setLayout}
         updater={updater}

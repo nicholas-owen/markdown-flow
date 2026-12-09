@@ -10,6 +10,7 @@ import { configureMarkdownStyle } from "./markdownStyle";
 import { focusCurrent } from "./focusPlugin";
 import { codeBlockExit } from "./codeBlockExit";
 import { insertNote, noteLines, noteView, showNote } from "./noteView";
+import { imageView, setImageDocument } from "./imageView";
 import { wikiLinks, setWikiLinkHandlers, refreshWikiLinks, type WikiLinkHandlers } from "./wikiLinkPlugin";
 import { trailing } from "@milkdown/kit/plugin/trailing";
 import { detectNeeds } from "./extras";
@@ -27,12 +28,14 @@ interface Props {
   registerApi?: (api: PaneApi | null) => void;
   /** Opens and checks [[wiki links]]. Without it they are just styled text. */
   links?: WikiLinkHandlers;
+  /** Where the note is saved, for pictures given relative to it. */
+  docPath?: string | null;
 }
 
 interface Loaded {
   math: MilkdownPlugin[] | null;
   code: MilkdownPlugin[] | null;
-  diagram: { plugins: MilkdownPlugin[]; configKey: Parameters<import("@milkdown/kit/ctx").Ctx["set"]>[0] } | null;
+  diagram: { plugins: MilkdownPlugin[] } | null;
 }
 
 const findInPage = $prose(visualFindPlugin);
@@ -84,7 +87,6 @@ function findLeaf(root: Element, text: string, pos: number): Element | null {
   return exact?.el ?? contains?.el ?? null;
 }
 
-const isDark = () => document.documentElement.dataset.theme === "dark";
 
 /**
  * Round-trip safety: Milkdown re-serialises Markdown in its own style, which can differ
@@ -96,7 +98,9 @@ const isDark = () => document.documentElement.dataset.theme === "dark";
  * ```mermaid block, the matching plugin is fetched and the editor is rebuilt around the
  * same text (the cursor and undo history reset once, at that moment).
  */
-export default function VisualEditor({ value, onChange, registerApi, links }: Props) {
+export default function VisualEditor({ value, onChange, registerApi, links, docPath = null }: Props) {
+  // Pictures are drawn as the editor is built, so the note's location is set first.
+  setImageDocument(docPath);
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<Editor | null>(null);
   const ready = useRef(false);
@@ -119,7 +123,7 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
     if (needs.code && !L.code) L.code = (await import("./codeHighlight")).plugins;
     if (needs.diagram && !L.diagram) {
       const d = await import("./diagram");
-      L.diagram = { plugins: d.plugins, configKey: d.configKey as never };
+      L.diagram = { plugins: d.plugins };
     }
   };
 
@@ -139,9 +143,7 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
           started = latest.current;
           ctx.set(defaultValueCtx, started);
           configureMarkdownStyle(ctx);
-          if (L.diagram) {
-            ctx.set(L.diagram.configKey, { startOnLoad: false, securityLevel: "strict", theme: isDark() ? "dark" : "default" });
-          }
+          // Diagrams are drawn by renderDiagram.ts, which configures Mermaid itself (strict).
           ctx.get(listenerCtx).markdownUpdated((_ctx, md) => {
             if (!ready.current || md === baseline.current) return;
             baseline.current = md;
@@ -157,6 +159,7 @@ export default function VisualEditor({ value, onChange, registerApi, links }: Pr
         .use(wikiLinks)
         .use(noteLines)
         .use(noteView)
+        .use(imageView)
         .use(findInPage)
         .use(trailing) // always an empty paragraph after a final code block, so there is somewhere to click
         .use(listener);

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WELCOME } from "./welcome";
 import {
   baseName, confirmAsk, confirmDiscard, downloadWeb, isTauri, launchFiles, pickFilePath, pickFileWeb,
-  pickFolder, pickSavePath, readText, writeText,
+  pickFolder, pickSavePath, readText, writeText, isSaveConflict, rememberAccess, drafts,
 } from "./fs";
 import { isRemotePath } from "./backends";
 import { decideExternal, nextUntitledName } from "./logic";
@@ -20,6 +20,7 @@ export interface Doc {
 
 const SESSION_KEY = "mf-session";
 const AUTOSAVE_KEY = "mf-autosave";
+const RECOVERY_KEY = "mf-recovery";
 const AUTOSAVE_DELAY = 1000;
 
 let counter = 0;
@@ -29,7 +30,12 @@ const untitled = (used: string[], text = ""): Doc => ({
   id: newId(), path: null, name: nextUntitledName(used), text, savedText: text, conflict: null,
 });
 
-interface SessionTab { path: string | null; name: string; draft: string | null }
+/**
+ * One tab of the saved session. Unsaved text is not kept here but in a draft file named by
+ * `draftId` (src-tauri/src/drafts.rs). `draft` is the old inline text, read once when
+ * upgrading from a version that kept it here.
+ */
+interface SessionTab { path: string | null; name: string; draftId?: string | null; draft?: string | null }
 interface Session { folder: string | null; active: number; tabs: SessionTab[] }
 
 const isDirty = (d: Doc) => d.text !== d.savedText;
@@ -43,6 +49,10 @@ export function useWorkspace() {
     try { return localStorage.getItem(AUTOSAVE_KEY) !== "off"; } catch { return true; }
   });
   const [restored, setRestored] = useState(false);
+  // Keep crash-recovery copies of unsaved changes (on unless turned off in Settings → Privacy).
+  const [recovery, setRecoveryState] = useState<boolean>(() => {
+    try { return localStorage.getItem(RECOVERY_KEY) !== "off"; } catch { return true; }
+  });
   // Short message for the status bar, e.g. when a file was quietly reloaded from disk.
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef(0);
@@ -84,6 +94,7 @@ export function useWorkspace() {
     if (existing) { setActiveId(existing.id); return; }
     const text = await readText(path);
     addDoc({ id: newId(), path, name: baseName(path), text, savedText: text, conflict: null });
+    void rememberAccess(path);
   }, [addDoc]);
 
   const open = useCallback(async () => {
@@ -99,7 +110,7 @@ export function useWorkspace() {
   const openFolder = useCallback(async () => {
     if (!isTauri()) return;
     const p = await pickFolder();
-    if (p) setFolderState(p);
+    if (p) { setFolderState(p); void rememberAccess(p); }
   }, []);
 
   /** Opens a folder that is not on disk, such as a GitHub repository ("github://owner/repo@main"). */
@@ -133,6 +144,7 @@ export function useWorkspace() {
     if (!path) return false;
     await writeText(path, d.text);
     patch(id, (cur) => ({ ...cur, path, name: baseName(path), savedText: d.text, conflict: null }));
+    void rememberAccess(path);
     return true;
   }, [patch]);
 
@@ -156,9 +168,14 @@ Save a copy on this computer instead?`,
         return false;
       }
       try {
-        await writeText(d.path, d.text);
+        // The save command checks again, at the moment of writing, that nothing changed the file.
+        await writeText(d.path, d.text, d.savedText);
       } catch (e) {
-        flash(e instanceof Error ? e.message : String(e)); // e.g. a read-only GitHub file
+        if (isSaveConflict(e) && (await changedOnDisk(d))) {
+          flash(`${d.name} was changed outside the app. Choose which version to keep.`);
+          return false;
+        }
+        flash(e instanceof Error ? e.message : String(e)); // e.g. a read-only file, or one the app may not write
         return false;
       }
       patch(id, (cur) => ({ ...cur, savedText: d.text, conflict: null }));
@@ -222,10 +239,14 @@ Save a copy on this computer instead?`,
         const text = d.text;
         try {
           if (await changedOnDisk(d)) continue;
-          await writeText(d.path, text);
+          await writeText(d.path, text, d.savedText);
           // If more was typed while writing, the doc stays dirty and saves again next round.
           patch(d.id, (cur) => ({ ...cur, savedText: text }));
-        } catch { /* leave dirty; will retry on the next change */ }
+        } catch (e) {
+          // Changed on disk between the check and the write: show the conflict banner.
+          if (isSaveConflict(e)) await changedOnDisk(d);
+          /* otherwise leave dirty; will retry on the next change */
+        }
       }
     }, AUTOSAVE_DELAY);
     return () => window.clearTimeout(t);
@@ -266,17 +287,21 @@ Save a copy on this computer instead?`,
         const raw = localStorage.getItem(SESSION_KEY);
         const s: Session | null = raw ? JSON.parse(raw) : null;
         if (s) {
-          if (s.folder) setFolderState(s.folder);
+          if (s.folder) { setFolderState(s.folder); void rememberAccess(s.folder); }
           const loaded: Doc[] = [];
           for (const t of s.tabs) {
+            const draft = typeof t.draft === "string" ? t.draft
+              : t.draftId ? await drafts.load(t.draftId).catch(() => null) : null;
+            // The draft keeps its id, so its file is reused rather than copied.
+            const id = t.draftId ?? newId();
             if (t.path) {
               try {
                 const disk = await readText(t.path);
-                const text = t.draft ?? disk;
-                loaded.push({ id: newId(), path: t.path, name: baseName(t.path), text, savedText: disk, conflict: null });
+                loaded.push({ id, path: t.path, name: baseName(t.path), text: draft ?? disk, savedText: disk, conflict: null });
+                void rememberAccess(t.path);
               } catch { /* file gone or no longer accessible: skip */ }
-            } else if (t.draft !== null) {
-              loaded.push({ id: newId(), path: null, name: t.name, text: t.draft, savedText: "", conflict: null });
+            } else if (draft !== null) {
+              loaded.push({ id, path: null, name: t.name, text: draft, savedText: "", conflict: null });
             }
           }
           if (loaded.length) {
@@ -293,27 +318,61 @@ Save a copy on this computer instead?`,
     })();
   }, [openPath]);
 
-  // Persist the session (and unsaved text, as crash recovery) shortly after any change.
+  // Persist the session shortly after any change. Unsaved text goes to draft files (crash
+  // recovery), never into localStorage; drafts of tabs that were saved or closed are deleted.
+  const written = useRef(new Map<string, string>()); // draft id → text last written
+  const kept = useRef<string | null>(null); // the draft ids last passed to drafts.keep
   useEffect(() => {
     if (!restored || !isTauri()) return;
-    const t = window.setTimeout(() => {
+    const t = window.setTimeout(async () => {
+      const withDraft = recovery ? docs.filter(isDirty) : [];
+      for (const d of withDraft) {
+        if (written.current.get(d.id) === d.text) continue;
+        try {
+          await drafts.save(d.id, d.text);
+          written.current.set(d.id, d.text);
+        } catch { /* too large, or the disk failed: no recovery copy this round */ }
+      }
+      const ids = withDraft.map((d) => d.id);
+      if (ids.join() !== kept.current) {
+        try { await drafts.keep(ids); kept.current = ids.join(); } catch { /* try again next time */ }
+        for (const id of [...written.current.keys()]) if (!ids.includes(id)) written.current.delete(id);
+      }
       const session: Session = {
         folder,
         active: Math.max(0, docs.findIndex((d) => d.id === activeId)),
         tabs: docs
-          .filter((d) => d.path || isDirty(d))
-          .map((d) => ({ path: d.path, name: d.name, draft: isDirty(d) || !d.path ? d.text : null })),
+          .filter((d) => d.path || (recovery && isDirty(d)))
+          .map((d) => ({ path: d.path, name: d.name, draftId: recovery && isDirty(d) ? d.id : null })),
       };
-      try { localStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch { /* quota */ }
+      try { localStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch { /* not kept */ }
     }, 400);
     return () => window.clearTimeout(t);
-  }, [docs, activeId, folder, restored]);
+  }, [docs, activeId, folder, restored, recovery]);
+
+  /** Turns crash-recovery copies on or off. Off deletes the ones kept so far. */
+  const setRecovery = useCallback((on: boolean) => {
+    setRecoveryState(on);
+    try { localStorage.setItem(RECOVERY_KEY, on ? "on" : "off"); } catch { /* ignore */ }
+    if (!on && isTauri()) {
+      written.current.clear();
+      kept.current = "";
+      void drafts.clear().catch(() => {});
+    }
+  }, []);
+
+  /** Deletes every recovery copy now. Open unsaved tabs get a fresh one while recovery is on. */
+  const clearRecovery = useCallback(async () => {
+    written.current.clear();
+    kept.current = null;
+    await drafts.clear();
+  }, []);
 
   const dirtyCount = useMemo(() => docs.filter(isDirty).length, [docs]);
 
   return {
-    docs, active, activeId, folder, autosave, dirtyCount, notice,
+    docs, active, activeId, folder, autosave, dirtyCount, notice, recovery,
     setActiveId, setText, open, openPath, openFolder, openRemoteFolder, newDoc, save, saveAs, closeDoc, cycle,
-    setAutosave, resolveConflict, isDirty,
+    setAutosave, setRecovery, clearRecovery, resolveConflict, isDirty,
   };
 }
