@@ -1,4 +1,4 @@
-import { KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { KeyboardEvent, useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { Command, groupCommands } from "../commands/registry";
 import { rank } from "../commands/fuzzy";
 import { formatKeys } from "../commands/keys";

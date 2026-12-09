@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 import { baseName, isTauri, listDir } from "../workspace/fs";
 import type { TreeEntry } from "../workspace/tree";
 
