@@ -1,7 +1,40 @@
 import { registerFontAwesome, usesIcons } from "./fontAwesome";
+import { inertMarkup } from "./inertMarkup";
 
 let counter = 0;
 let elkRegistered = false;
+
+/**
+ * Settings a diagram cannot change from inside, with its own `%%{init}%%` line or `config:`
+ * front matter. Mermaid's own list, plus the sanitiser's settings, so a shared note cannot
+ * loosen what Mermaid strips from its drawing.
+ */
+export const LOCKED_SETTINGS = ["secure", "securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "maxEdges", "dompurifyConfig"];
+
+/** How Mermaid is set up, once, before the first diagram. */
+export const MERMAID_SETTINGS = {
+  startOnLoad: false,
+  // Labels are escaped, click handlers that run code are dropped, and the drawing is
+  // sanitised. Links ("click A href ...") survive, but never navigate the app (linkGuard.ts).
+  securityLevel: "strict",
+  secure: LOCKED_SETTINGS,
+  // Mermaid's own limits, stated so a diagram cannot raise them: very large diagrams are
+  // refused rather than freezing the editor while they are laid out.
+  maxTextSize: 50_000,
+  maxEdges: 500,
+} as const;
+
+let initialized = false;
+
+/** Mermaid, set up with `MERMAID_SETTINGS` the first time it is asked for. */
+export async function loadMermaid() {
+  const mermaid = (await import("mermaid")).default;
+  if (!initialized) {
+    mermaid.initialize({ ...MERMAID_SETTINGS, secure: [...LOCKED_SETTINGS] });
+    initialized = true;
+  }
+  return mermaid;
+}
 
 /**
  * Charts and branch diagrams need several colours that stand apart. Mermaid derives them from
@@ -91,10 +124,9 @@ export function stripIconTokens(code: string): string {
  * theme colour, where the text colour chosen for the fill cannot be read. They get the fill too.
  */
 export function fillEntityRows(svg: string): string {
-  const box = document.createElement("div");
-  box.innerHTML = svg;
+  const box = inertMarkup(svg);
   let changed = false;
-  box.querySelectorAll("g.node").forEach((node) => {
+  box.content.querySelectorAll("g.node").forEach((node) => {
     // A `style` line marks the group; the colour itself is on the shape inside it.
     const outer = node.querySelector(".outer-path");
     const fill = outer?.getAttribute("style")?.includes("fill:") ? outer.querySelector("path")?.getAttribute("fill") : null;
@@ -112,9 +144,8 @@ export function fillEntityRows(svg: string): string {
  * are moved to the middle and centred on it.
  */
 export function centreLabels(svg: string): string {
-  const box = document.createElement("div");
-  box.innerHTML = svg;
-  box.querySelectorAll("g.node g.label").forEach((label) => {
+  const box = inertMarkup(svg);
+  box.content.querySelectorAll("g.node g.label").forEach((label) => {
     const at = /^translate\(\s*[-\d.e]+[ ,]+([-\d.e]+)\s*\)$/.exec(label.getAttribute("transform") ?? "");
     const texts = label.querySelectorAll("text");
     if (!at || !texts.length) return;
@@ -127,7 +158,7 @@ export function centreLabels(svg: string): string {
 /** Mermaid source to SVG, cleaning up the scratch elements Mermaid leaves in the page. */
 export async function renderMermaid(code: string, opts: DiagramOptions = {}): Promise<string> {
   const { theme = "default", htmlLabels = true, layout = "dagre" } = opts;
-  const mermaid = (await import("mermaid")).default;
+  const mermaid = await loadMermaid();
   const icons = usesIcons(code);
   if (icons) registerFontAwesome(mermaid);
   // Icons are drawings inside HTML labels; plain SVG text cannot hold them.
@@ -170,7 +201,7 @@ export async function flowchartEdgeIds(code: string): Promise<string[]> {
 
 /** The connectors Mermaid reads from the source, in its numbering order. */
 export async function flowchartEdges(code: string): Promise<{ id: string; start: string; end: string }[]> {
-  const mermaid = (await import("mermaid")).default;
+  const mermaid = await loadMermaid();
   const diagram = await mermaid.mermaidAPI.getDiagramFromText(stripIconTokens(code));
   const db = diagram.db as unknown as { getEdges?: () => { id?: string; start?: string; end?: string }[] };
   return db.getEdges?.().map((e) => ({ id: e.id ?? "", start: e.start ?? "", end: e.end ?? "" })) ?? [];
@@ -178,7 +209,7 @@ export async function flowchartEdges(code: string): Promise<{ id: string; start:
 
 /** The boxes (subgraphs) Mermaid reads from the source, with the shapes inside each. */
 export async function flowchartGroups(code: string): Promise<{ id: string; nodes: string[] }[]> {
-  const mermaid = (await import("mermaid")).default;
+  const mermaid = await loadMermaid();
   const diagram = await mermaid.mermaidAPI.getDiagramFromText(stripIconTokens(code));
   const db = diagram.db as unknown as { getSubGraphs?: () => { id: string; nodes: string[] }[] };
   return db.getSubGraphs?.() ?? [];

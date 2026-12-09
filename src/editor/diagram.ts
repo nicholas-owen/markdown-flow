@@ -1,6 +1,6 @@
 // Loaded on demand by the visual editor; importing here keeps Mermaid out of the main bundle.
 import { $view } from "@milkdown/kit/utils";
-import { diagram, diagramSchema, mermaidConfigCtx } from "@milkdown/plugin-diagram";
+import { diagram, diagramSchema } from "./diagramNode";
 import { getDiagramLayout } from "./diagramLayout";
 import { exportSvg } from "../export/diagramFile";
 import { flowchartEdgeIds, flowchartEdges, flowchartGroups, renderMermaid } from "../export/renderDiagram";
@@ -582,4 +582,3 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
 });
 
 export const plugins = [...diagram, diagramView].flat();
-export const configKey = mermaidConfigCtx.key;

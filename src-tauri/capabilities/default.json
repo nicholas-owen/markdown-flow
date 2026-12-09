@@ -1,17 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default permissions for the main window. File access is limited to files and folders the user picks in a dialog.",
-  "windows": ["main"],
+  "description": "Default permissions for the main window. The page can list the folders the user picks in a dialog, and nothing more on disk: reading goes through the app's own read_document command (src-tauri/src/files.rs), which reads only notes (.md, .markdown, .mdx, .txt) up to 20 MB, outside version-control and settings folders; pictures through read_image (src-tauri/src/images.rs). Writing goes through save_document, which only saves notes and exports, atomically. Web links have no plugin permission either: the open_link command (src-tauri/src/links.rs) asks the user first. Folder access is remembered by src-tauri/src/access.rs, not by a plugin.",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "dialog:allow-open",
     "dialog:allow-save",
     "dialog:allow-ask",
-    "fs:allow-read-text-file",
-    "fs:allow-write-text-file",
     "fs:allow-read-dir",
-    { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://*" }, { "url": "http://*" }] },
     "updater:default",
     "process:allow-restart"
   ]

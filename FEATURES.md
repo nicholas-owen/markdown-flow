@@ -26,7 +26,7 @@ Shortcuts below are for Windows and Linux. On macOS use `Cmd` in place of `Ctrl`
 
 **Insert menu.** Right-click in either editor, with nothing selected, to insert a table, diagram, code block, divider or note where you clicked. In Visual, the **+** beside an empty line offers the same. `Shift`+right-click gives the usual menu, with Paste and spelling.
 
-**Also supported:** GitHub-style tables and task lists, maths (`$E = mc^2$`), syntax-highlighted code blocks and Mermaid diagrams.
+**Also supported:** GitHub-style tables and task lists, maths (`$E = mc^2$`), syntax-highlighted code blocks, Mermaid diagrams and pictures. Pictures saved beside a note show straight away; pictures from the web wait until you choose to show them (see [Privacy](#privacy-and-updates)).
 
 `Ctrl+B`, `Ctrl+I` and `Ctrl+E` make text bold, italic or code in both views. The full list of shortcuts is in **Settings**, under Keyboard shortcuts.
 
@@ -105,8 +105,10 @@ Notes are left out of exports and the word count, and other Markdown viewers hid
 - Open a single file, or a folder to browse its notes in the side panel.
 - Work on several documents in tabs: `Ctrl+Tab` and `Ctrl+Shift+Tab` move between them.
 - **Autosave** is on by default for saved files, and can be turned off.
-- Open tabs and unsaved text come back after a restart.
-- If a file changes on disk while you have unsaved edits, you choose between the disk version and yours.
+- Open tabs, your recent folders and unsaved text come back after a restart (see [Privacy](#privacy-and-updates)).
+- If a file changes on disk while you have unsaved edits, you choose between the disk version and yours. A save never overwrites a change made outside the app.
+- Saving is safe: the new version is written in full before it replaces the old one, so a crash or a full disk never leaves half a file.
+- The app opens notes (`.md`, `.markdown`, `.mdx`, `.txt`) up to 20 MB. It will not open or save files inside folders such as `.git`, `.ssh` or `.vscode`, and saves only notes and exports.
 - The installed app can open `.md` and `.markdown` files directly.
 
 ## Linking and properties
@@ -124,6 +126,8 @@ From the **Export** button.
 
 Both use light colours, draw your diagrams, and end with a footer giving the file name, the date and time, and the app version. In PDF the footer is at the foot of every page. Notes and front matter are left out.
 
+Pictures are put into the exported page itself, so it opens without an internet connection and loads nothing from the web. Pictures from websites you have not chosen to show become links, unless **Web pictures in exports** is on in Settings → Privacy.
+
 ## GitHub repositories
 
 In the desktop app, choose **GitHub** in the M menu to sign in and open a repository without cloning it. Sign-in is GitHub's own device login, so markdown-flow never sees your password, and the token is kept in your operating system's credential store. The app can only reach the repositories you install it on.
@@ -135,10 +139,33 @@ Repositories open **read-only** for now: you can browse, search and read them. S
 - **Themes:** light, dark or follow your system, from the purple **M** at the top left.
 - **Animated backgrounds:** several to choose from, or none. They start off if your system asks for reduced motion.
 - **Side panel:** `Ctrl+\` shows or hides it.
-- **Settings** (`Ctrl+,`): autosave, diagram layout, updates and the shortcut list.
+- **Settings** (`Ctrl+,`, or **Settings…** in the M menu): autosave, diagram layout, privacy, updates and the shortcut list.
 
 ## Privacy and updates
 
-Your documents stay on your computer. The app contacts GitHub to check for new versions, which you can turn off, and to list and read files if you sign in to open a repository.
+Your documents stay on your computer, and the app loads nothing from the web on its own. It contacts GitHub to check for new versions, which you can turn off, and to list and read files if you sign in to open a repository.
 
-When there is a newer version, a bar offers **Update and restart**. On Linux only the AppImage updates itself.
+### Pictures from the web
+
+A web picture in a note shows a placeholder naming the website it comes from, so opening a note cannot tell anyone you read it. Click **Show** to load every picture from that website until the app closes. The app fetches them itself, and never from your own computer or local network (a router's or printer's address, for example). Pictures on network shares are never loaded.
+
+### Links
+
+Web links open in your browser with `Ctrl`+click, after the app asks you first and shows the real website. A plain click does nothing, so a link cannot take you anywhere by accident.
+
+### Settings → Privacy
+
+| Setting | What it does |
+| ------- | ------------ |
+| **Keep recovery copies** | Unsaved changes are kept in the app's own data folder, so they come back after a crash. Each copy is deleted when you save or close the tab, and after 30 days at most. On by default; turning it off deletes them. |
+| **Web pictures in exports** | Off: exports fetch only pictures from websites you chose to show, and the rest become links. On: exports fetch every web picture. |
+| **Recovery copies → Delete** | Deletes every recovery copy now. |
+| **Folder access → Forget folder access** | The app remembers up to 10 folders and 30 files you opened, so they reopen after a restart, and forgets any not used for 60 days. This lists them and forgets them all. What is open stays open until you close the app; after that, open them again with **Open folder**. |
+
+### Updates
+
+When there is a newer version, a bar offers **Update and restart**. Updates are signed, and the app checks the signature before installing. On Linux only the AppImage updates itself.
+
+Updating from 0.4 to 0.5: open your folder once more after updating.
+
+To report a security problem, use GitHub's private reporting: **[Report a vulnerability](https://github.com/nicholas-owen/markdown-flow/security/advisories/new)**.

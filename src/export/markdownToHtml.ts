@@ -3,6 +3,7 @@ import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
 import remarkRehype from "remark-rehype";
 import rehypeStringify from "rehype-stringify";
+import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
@@ -22,6 +23,13 @@ export interface HtmlOptions {
   renderDiagram?: (code: string) => Promise<string>;
   /** Adds a closing line: file name, export date and time, and the app and version that made it. */
   footer?: { fileName: string; date: Date };
+  /**
+   * Makes the page self-contained: each picture becomes a data: URL from `load`, or, when
+   * that gives null (or fails), a link with the picture's description. The page may then load
+   * nothing from anywhere, so opening it never tells a web server it was read. Without this,
+   * pictures keep their addresses and the page may load them from the web.
+   */
+  embedImages?: (src: string) => Promise<string | null>;
 }
 
 /** Copies a code block's language onto its <pre>, so the page can show it as a small label. */
@@ -44,6 +52,74 @@ function labelCodeLanguage() {
   };
 }
 
+/** The MathML that KaTeX writes, and the (inert, presentational) attributes it puts on it. */
+const MATHML_TAGS = [
+  "math", "semantics", "annotation", "mrow", "mi", "mn", "mo", "mtext", "ms", "mspace", "mfrac", "msqrt", "mroot",
+  "msub", "msup", "msubsup", "munder", "mover", "munderover", "mtable", "mtr", "mtd", "mstyle", "menclose",
+  "mpadded", "mphantom", "mglyph", "merror", "mmultiscripts", "mprescripts", "none",
+];
+const MATHML_ATTRIBUTES = [
+  "xmlns", "display", "mathvariant", "mathcolor", "mathbackground", "mathsize", "fence", "stretchy", "separator",
+  "accent", "accentunder", "lspace", "rspace", "minsize", "maxsize", "largeop", "movablelimits", "symmetric", "form",
+  "scriptlevel", "displaystyle", "width", "height", "depth", "voffset", "notation", "encoding", "linethickness",
+  "rowspacing", "columnspacing", "columnalign", "rowalign", "rowlines", "columnlines", "frame", "framespacing",
+  "equalrows", "equalcolumns", "side", "minlabelspacing", "columnspan", "rowspan",
+];
+
+/**
+ * What an exported page may contain: GitHub's rules (no scripts, no event handlers, links and
+ * images only to http(s), mailto and the like, so never `javascript:` or `data:`), plus the
+ * MathML for equations and the classes for code colouring. A shared note is someone else's
+ * content, and the page made from it gets opened, printed and passed on.
+ */
+export const EXPORT_SCHEMA = {
+  ...defaultSchema,
+  tagNames: [...(defaultSchema.tagNames ?? []), ...MATHML_TAGS],
+  attributes: {
+    ...defaultSchema.attributes,
+    ...Object.fromEntries(MATHML_TAGS.map((t) => [t, MATHML_ATTRIBUTES])),
+    code: [["className", /^language-./, "hljs"]],
+    pre: ["dataLanguage"],
+    span: [["className", /^hljs-/, "katex", "katex-display", "katex-mathml"]],
+  },
+  // GitHub prefixes ids so a page's own scripts cannot be confused by them. An exported page
+  // has no scripts, and Markdown's footnotes already carry their own prefix and link to it.
+  clobber: [],
+};
+
+/**
+ * Runs after sanitising: each <img> gets a data: URL from `load`, or turns into a link with
+ * its description. Only data:image URLs are written into src; anything else is dropped.
+ */
+function embedPictures(load?: (src: string) => Promise<string | null>) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return async (tree: any) => {
+    if (!load) return;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const found: any[] = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const walk = (n: any) => {
+      if (n.type === "element" && n.tagName === "img") found.push(n);
+      n.children?.forEach(walk);
+    };
+    walk(tree);
+    await Promise.all(found.map(async (img) => {
+      const src = String(img.properties?.src ?? "");
+      let data: string | null = null;
+      try { data = src ? await load(src) : null; } catch { data = null; }
+      if (data && /^data:image\/[a-z0-9.+-]+[;,]/i.test(data)) {
+        img.properties = { ...img.properties, src: data };
+        return;
+      }
+      const label = String(img.properties?.alt || "Picture");
+      const web = /^https?:\/\//i.test(src);
+      Object.assign(img, web
+        ? { tagName: "a", properties: { href: src, className: ["img-omitted"] }, children: [{ type: "text", value: `[${label}]` }] }
+        : { tagName: "span", properties: { className: ["img-omitted"] }, children: [{ type: "text", value: `[${label}]` }] });
+    }));
+  };
+}
+
 const NAMED: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
 /** Back to the text as written. The HTML writer encodes "<" and "&" by number ("&#x3C;"). */
 const unescapeHtml = (s: string) =>
@@ -52,7 +128,8 @@ const unescapeHtml = (s: string) =>
 
 /**
  * Markdown (CommonMark + GFM + maths) to an HTML fragment. Equations become MathML, which
- * needs no fonts or stylesheet. Raw HTML in the source is dropped.
+ * needs no fonts or stylesheet. Raw HTML in the source is dropped, and what is left is
+ * sanitised (`EXPORT_SCHEMA`). Diagrams are added afterwards: Mermaid sanitises its own SVG.
  */
 export async function markdownToHtml(md: string, opts: HtmlOptions = {}): Promise<string> {
   const file = await unified()
@@ -66,6 +143,8 @@ export async function markdownToHtml(md: string, opts: HtmlOptions = {}): Promis
     // Colour code by its fence language; mermaid is drawn as a diagram, so leave it alone.
     .use(rehypeHighlight, { languages, detect: false, ignoreMissing: true, plainText: ["mermaid"] })
     .use(labelCodeLanguage)
+    .use(rehypeSanitize, EXPORT_SCHEMA as never)
+    .use(embedPictures, opts.embedImages)
     .use(rehypeStringify)
     .process(stripFrontMatter(md));
   let html = String(file);
@@ -113,6 +192,7 @@ const STYLE = `
   th, td { border: 1px solid #d9dbe8; padding: 8px 12px; text-align: left; }
   th { background: #f3f4f8; }
   img { max-width: 100%; }
+  .img-omitted { color: #5b5e73; font-style: italic; }
   .diagram { margin: 1.2em 0; text-align: center; }
   .diagram svg { max-width: 100%; height: auto; line-height: normal; }
   /* Diagrams with icons have HTML labels, whose boxes were measured with tighter lines. */
@@ -155,6 +235,15 @@ function footerHtml(f: NonNullable<HtmlOptions["footer"]>): string {
   return `<footer class="export-footer">${esc(f.fileName)} · ${esc(formatExportDate(f.date))} · Exported from ${esc(APP.name)} ${esc(APP.version)}</footer>`;
 }
 
+/**
+ * An exported page is static: no scripts, frames, forms or plugins, whatever ends up in it.
+ * Styles are inline, and images may come from the web (or be embedded).
+ */
+export const EXPORT_CSP = "default-src 'none'; img-src http: https: data:; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'";
+
+/** The same, for a page whose pictures are all embedded: it loads nothing from anywhere. */
+export const EXPORT_CSP_SELF_CONTAINED = EXPORT_CSP.replace("img-src http: https: data:", "img-src data:");
+
 /** A complete, self-contained HTML page for a document. */
 export async function buildHtmlDocument(title: string, md: string, opts: HtmlOptions = {}): Promise<string> {
   const body = await markdownToHtml(md, opts);
@@ -171,6 +260,7 @@ ${footerHtml(opts.footer)}`;
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="${opts.embedImages ? EXPORT_CSP_SELF_CONTAINED : EXPORT_CSP}">
 <title>${esc(title)}</title>
 <style>${STYLE}${opts.footer ? FOOTER_STYLE : ""}</style>
 </head>

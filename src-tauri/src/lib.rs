@@ -1,4 +1,9 @@
+mod access;
+mod drafts;
+mod files;
 mod github;
+mod images;
+mod links;
 
 use tauri::Manager;
 use tauri_plugin_fs::FsExt;
@@ -30,6 +35,43 @@ fn show_main_window(app: tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
     }
+}
+
+/// Whether the main window may load `url`. Only the app's own pages may load there: a link in
+/// a note or a diagram must never replace the editor with a web page, which would look like
+/// part of the app. Web links are opened in the user's browser by the page instead.
+fn allowed_navigation(url: &tauri::Url) -> bool {
+    match url.scheme() {
+        // The built app: tauri://localhost (macOS, Linux) or http(s)://tauri.localhost (Windows).
+        "tauri" => url.host_str() == Some("localhost"),
+        "http" | "https" => match url.host_str() {
+            Some("tauri.localhost") => true,
+            // The Vite dev server, while developing only.
+            Some("localhost") | Some("127.0.0.1") => cfg!(dev),
+            _ => false,
+        },
+        // about:blank and about:srcdoc (the print frame) load nothing from anywhere.
+        "about" => true,
+        _ => false,
+    }
+}
+
+/// The main window, from its entry in tauri.conf.json, with navigation locked to the app and
+/// no new windows (window.open, target="_blank", middle-click) at all.
+fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "main")
+        .cloned()
+        .expect("tauri.conf.json defines the main window");
+    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .on_navigation(allowed_navigation)
+        .on_new_window(|_url, _features| tauri::webview::NewWindowResponse::Deny)
+        .build()?;
+    Ok(())
 }
 
 /// The macOS menu bar: Tauri's usual one, except that Close Window is Cmd+Shift+W. Its own
@@ -76,13 +118,23 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        // Remembers folders and files the user picked, so they can be reopened next launch.
-        .plugin(tauri_plugin_persisted_scope::init())
-        // Opens web links in the default browser.
+        // Opens web links in the default browser, from Rust only (links::open_link asks first).
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             launch_files,
             show_main_window,
+            files::read_document,
+            files::save_document,
+            access::remember_access,
+            access::remembered_access,
+            access::forget_access,
+            drafts::draft_save,
+            drafts::draft_load,
+            drafts::drafts_keep,
+            drafts::drafts_clear,
+            images::fetch_image,
+            images::read_image,
+            links::open_link,
             github::github_device_start,
             github::github_device_poll,
             github::github_status,
@@ -90,6 +142,11 @@ pub fn run() {
             github::github_api_get
         ])
         .setup(|app| {
+            // Before the page loads: reopen access to recently used folders (a limited list,
+            // see access.rs) and delete recovery drafts nobody came back for.
+            access::restore(app.handle());
+            drafts::expire_old(app.handle());
+            create_main_window(app)?;
             // In-app updates: the updater checks GitHub releases (see tauri.conf.json); the process
             // plugin restarts the app once an update is installed.
             #[cfg(desktop)]
@@ -120,4 +177,38 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running markdown-flow");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::allowed_navigation;
+
+    fn ok(u: &str) -> bool {
+        allowed_navigation(&tauri::Url::parse(u).unwrap())
+    }
+
+    #[test]
+    fn the_app_itself_may_load() {
+        assert!(ok("tauri://localhost/index.html"));
+        assert!(ok("http://tauri.localhost/"));
+        assert!(ok("https://tauri.localhost/assets/x.js"));
+        assert!(ok("about:blank"));
+        assert!(ok("about:srcdoc"));
+    }
+
+    #[test]
+    fn nothing_else_may_load() {
+        assert!(!ok("https://github.com/login"));
+        assert!(!ok("http://evil.example/"));
+        assert!(!ok("https://tauri.localhost.evil.example/"));
+        assert!(!ok("tauri://evil.example/"));
+        assert!(!ok("file:///C:/Windows/win.ini"));
+        assert!(!ok("javascript:alert(1)"));
+        assert!(!ok("data:text/html,<script>alert(1)</script>"));
+    }
+
+    #[test]
+    fn localhost_only_in_development() {
+        assert_eq!(ok("http://localhost:1420/"), cfg!(dev));
+    }
 }

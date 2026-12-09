@@ -3,14 +3,16 @@ import { APP } from "../about/info";
 import { DIAGRAM_LAYOUTS, DiagramLayout } from "../editor/diagramLayout";
 import { formatKeys } from "../commands/keys";
 import { editorShortcuts, type ShortcutRow } from "../commands/editorShortcuts";
-import { isTauri } from "../workspace/fs";
+import { forgetAccess, isTauri, rememberedAccess, type RememberedAccess } from "../workspace/fs";
+import { exportsEmbedAllWebImages, setExportsEmbedAllWebImages } from "../export/exportDoc";
 import type { useUpdater } from "../updates/useUpdater";
 
-export type SettingsSection = "editor" | "diagrams" | "updates" | "shortcuts";
+export type SettingsSection = "editor" | "diagrams" | "privacy" | "updates" | "shortcuts";
 
 const SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: "editor", label: "Editor" },
   { id: "diagrams", label: "Diagrams" },
+  { id: "privacy", label: "Privacy" },
   { id: "updates", label: "Updates" },
   { id: "shortcuts", label: "Shortcuts" },
 ];
@@ -23,6 +25,9 @@ interface Props {
   onClose: () => void;
   autosave: boolean;
   onAutosave: (on: boolean) => void;
+  recovery: boolean;
+  onRecovery: (on: boolean) => void;
+  onClearRecovery: () => Promise<void>;
   layout: DiagramLayout;
   onLayout: (l: DiagramLayout) => void;
   updater: ReturnType<typeof useUpdater>;
@@ -46,7 +51,55 @@ const Row = ({ title, hint, children }: { title: string; hint?: string; children
 );
 
 /** Settings that are set once and left alone. Theme and background stay in the menu. */
-export default function SettingsDialog({ section, onSection, onClose, autosave, onAutosave, layout, onLayout, updater, shortcuts }: Props) {
+/** Settings → Privacy: recovery copies and remembered folder access. */
+function PrivacySection({ recovery, onRecovery, onClearRecovery }: Pick<Props, "recovery" | "onRecovery" | "onClearRecovery">) {
+  const [access, setAccess] = useState<RememberedAccess[] | null>(null);
+  const [cleared, setCleared] = useState(false);
+  const [forgotten, setForgotten] = useState(false);
+  const [allImages, setAllImages] = useState(exportsEmbedAllWebImages);
+  useEffect(() => { void rememberedAccess().then(setAccess).catch(() => setAccess([])); }, []);
+  if (!isTauri()) return <><h3>Privacy</h3><p className="muted small">These settings are in the desktop app.</p></>;
+  const folders = access?.filter((a) => a.folder) ?? [];
+  const files = access?.filter((a) => !a.folder) ?? [];
+  return (
+    <>
+      <h3>Privacy</h3>
+      <Row
+        title="Keep recovery copies"
+        hint="If the app closes unexpectedly, unsaved changes come back next time. Copies are kept in the app's own data folder, deleted once a tab is saved or closed, and after 30 days at most. Turning this off deletes them."
+      >
+        <Toggle checked={recovery} onChange={onRecovery} label="Keep recovery copies" />
+      </Row>
+      <Row
+        title="Web pictures in exports"
+        hint="Exported pages hold their pictures, so opening them loads nothing from the web. When this is off, only pictures from websites you chose to show are fetched for an export; others become links."
+      >
+        <Toggle checked={allImages} onChange={(on) => { setExportsEmbedAllWebImages(on); setAllImages(on); }} label="Fetch every web picture for exports" />
+      </Row>
+      <Row title="Recovery copies" hint={cleared ? "Deleted." : "Delete every recovery copy now."}>
+        <button type="button" className="btn" onClick={() => void onClearRecovery().then(() => setCleared(true))}>Delete</button>
+      </Row>
+      <Row
+        title="Folder access"
+        hint={forgotten
+          ? "Forgotten. Files and folders open now stay open until markdown-flow closes; after that, open them again from the File menu."
+          : access === null ? "Loading…"
+          : `markdown-flow can reopen ${folders.length} folder${folders.length === 1 ? "" : "s"} and ${files.length} file${files.length === 1 ? "" : "s"} you opened recently. Access not used for 60 days is forgotten.`}
+      >
+        <button type="button" className="btn" disabled={!access?.length || forgotten} onClick={() => void forgetAccess().then(() => { setAccess([]); setForgotten(true); })}>
+          Forget folder access
+        </button>
+      </Row>
+      {folders.length > 0 && !forgotten && (
+        <ul className="sd-paths muted small">
+          {folders.map((f) => <li key={f.path}>{f.path}</li>)}
+        </ul>
+      )}
+    </>
+  );
+}
+
+export default function SettingsDialog({ section, onSection, onClose, autosave, onAutosave, recovery, onRecovery, onClearRecovery, layout, onLayout, updater, shortcuts }: Props) {
   const dialog = useRef<HTMLDivElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
   const [mounted, setMounted] = useState(false);
@@ -145,6 +198,8 @@ export default function SettingsDialog({ section, onSection, onClose, autosave, 
               </Row>
             </>
           )}
+
+          {section === "privacy" && <PrivacySection recovery={recovery} onRecovery={onRecovery} onClearRecovery={onClearRecovery} />}
 
           {section === "updates" && (
             <>

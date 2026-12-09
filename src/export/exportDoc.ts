@@ -1,5 +1,6 @@
 import type { HtmlOptions } from "./markdownToHtml";
 import { downloadWeb, isTauri, pickSavePath, writeText } from "../workspace/fs";
+import { classifyImage, isHostAllowed, localImage, webImage } from "../workspace/images";
 
 interface ExportSource {
   name: string;
@@ -14,10 +15,44 @@ const htmlOptions: HtmlOptions = {
 
 const stem = (name: string) => name.replace(/\.[^.]+$/, "");
 
+const EXPORT_IMAGES_KEY = "mf-export-web-images";
+
+/** Whether exports embed every web picture, or only those from websites the user chose to show. */
+export function exportsEmbedAllWebImages(): boolean {
+  try { return localStorage.getItem(EXPORT_IMAGES_KEY) === "all"; } catch { return false; }
+}
+export function setExportsEmbedAllWebImages(on: boolean) {
+  try { localStorage.setItem(EXPORT_IMAGES_KEY, on ? "all" : "shown"); } catch { /* ignore */ }
+}
+
+/**
+ * In the desktop app, every picture is put into the exported page itself, so the page loads
+ * nothing when opened. Pictures beside the note are read from disk; web pictures are fetched
+ * by the app if their website was shown in the editor (or the Privacy setting says all), and
+ * otherwise become a link.
+ */
+async function pictureLoader(doc: ExportSource): Promise<HtmlOptions["embedImages"]> {
+  if (!isTauri()) return undefined; // the web version keeps addresses, as browsers handle them
+  const all = exportsEmbedAllWebImages();
+  return async (src) => {
+    const source = classifyImage(src, doc.path);
+    switch (source.kind) {
+      case "inline": return source.src;
+      case "local": return localImage(source.path);
+      case "web": return all || isHostAllowed(source.host) ? webImage(source.url) : null;
+      default: return null;
+    }
+  };
+}
+
 /** The HTML page for a document. The converter (and KaTeX) load only when someone exports. */
 async function renderPage(doc: ExportSource): Promise<string> {
   const { buildHtmlDocument } = await import("./markdownToHtml");
-  return buildHtmlDocument(titleOf(doc), doc.text, { ...htmlOptions, footer: { fileName: doc.name, date: new Date() } });
+  return buildHtmlDocument(titleOf(doc), doc.text, {
+    ...htmlOptions,
+    footer: { fileName: doc.name, date: new Date() },
+    embedImages: await pictureLoader(doc),
+  });
 }
 
 /** Page title: the first heading, else the file name. */
@@ -49,6 +84,9 @@ export async function exportPdf(doc: ExportSource): Promise<void> {
   const html = await renderPage(doc);
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
+  // A frame made from srcdoc shares the app's origin, so nothing in it may run: no scripts.
+  // Same origin lets this page call print() on it; modals let that print dialog open.
+  frame.setAttribute("sandbox", "allow-same-origin allow-modals");
   frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
   frame.srcdoc = html;
   await new Promise<void>((resolve) => {

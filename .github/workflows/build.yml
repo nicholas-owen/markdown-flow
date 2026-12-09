@@ -6,12 +6,19 @@ on:
     tags: ["v*"]
   pull_request:
 
-# Needed so the release step can create a draft release and attach the installers.
+# Every job reads only, unless it says otherwise. Only the release job below may write, and
+# only to make the draft release and its provenance.
 permissions:
-  contents: write
+  contents: read
+
+# Every action is pinned to a full commit, with its version in a comment: a moved or
+# re-pointed tag cannot change what runs here. Dependabot (.github/dependabot.yml) proposes
+# updates as pull requests.
 
 jobs:
+  # Pull requests and pushes to main: check and build, with no secrets and a read-only token.
   build:
+    if: github.ref_type != 'tag'
     strategy:
       fail-fast: false
       matrix:
@@ -27,7 +34,9 @@ jobs:
             args: ""
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Linux system dependencies
         if: startsWith(matrix.os, 'ubuntu')
@@ -35,42 +44,135 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils file
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
         with:
+          toolchain: stable
           targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
-      - uses: swatinem/rust-cache@v2
+      # Caches speed up these builds only. Release builds never restore a cache, so nothing a
+      # pull request's build left behind can end up in an installer.
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
 
       - run: npm ci
+      # Known vulnerabilities in what ships (high or critical) fail the build.
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
 
+      # The Rust tests: the navigation guard, what may be read and saved and where, folder
+      # access, recovery copies, pictures, the GitHub requests the app may make, and which links
+      # may be opened. --locked builds from Cargo.lock as committed, never a newer crate. The
+      # page's folder must exist for the Rust build; an empty one does here.
+      - name: Rust tests
+        shell: bash
+        run: |
+          mkdir -p dist
+          cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
+
+      # Prove it builds. No secrets are needed (or available to pull requests from forks), so
+      # the update files are not signed.
+      - name: Build only
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
+        with:
+          args: ${{ matrix.args }} --config src-tauri/tauri.unsigned.conf.json
+
+  # Rust dependencies: known vulnerabilities, licences, and where crates come from (deny.toml).
+  cargo-deny:
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: src-tauri/Cargo.toml
+
+  # A version tag: installers, signed update files and a draft release.
+  #
+  # The signing key can publish an update to every installed copy, so this job:
+  #  - runs in the "release" environment. Keep TAURI_SIGNING_PRIVATE_KEY and its password as
+  #    secrets of that environment (not of the repository), and give it required reviewers, so
+  #    the key is only handed out after a person approves the run;
+  #  - restores no caches;
+  #  - is the only job with a token that may write.
+  release:
+    if: github.ref_type == 'tag'
+    environment: release
+    permissions:
+      contents: write # the draft release and its files
+      id-token: write # signing the build provenance
+      attestations: write # storing it
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            args: ""
+          - os: macos-latest
+            args: "--target universal-apple-darwin"
+          - os: ubuntu-22.04
+            args: ""
+          - os: ubuntu-22.04-arm
+            args: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Linux system dependencies
+        if: startsWith(matrix.os, 'ubuntu')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils file
+
+      # No cache input: setup-node v4 then caches nothing.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Rust tests
+        shell: bash
+        run: |
+          mkdir -p dist
+          cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
+
       # Fail fast, with a clear message, if the signing secret is missing or empty.
       - name: Check signing secret
-        if: github.ref_type == 'tag'
         shell: bash
         env:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
           echo "TAURI_SIGNING_PRIVATE_KEY length: ${#KEY} characters (a real key is a few hundred)"
           if [ -z "$KEY" ]; then
-            echo "::error::The repository secret TAURI_SIGNING_PRIVATE_KEY is missing or empty. Add it under Settings > Secrets and variables > Actions > Repository secrets."
+            echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is missing or empty. Add it under Settings > Environments > release > Environment secrets."
             exit 1
           fi
 
-      # Release build (a version tag): installers plus signed update files, attached to a draft
-      # release. The installers themselves are unsigned: no OS code-signing certificates are used
-      # (the README explains why). The update files are signed with the key in the repository secrets.
+      # Installers plus signed update files, attached to a draft release. The installers
+      # themselves are unsigned: no OS code-signing certificates are used (the README explains
+      # why). The update files are signed with the key from the release environment.
       - name: Build and draft release
-        if: github.ref_type == 'tag'
-        uses: tauri-apps/tauri-action@v0
+        id: tauri
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -81,10 +183,34 @@ jobs:
           releaseDraft: true
           args: ${{ matrix.args }}
 
-      # Any other push or pull request: just prove it builds. No secrets are needed (or available
-      # to pull requests from forks), so the update files are skipped.
-      - name: Build only
-        if: github.ref_type != 'tag'
-        uses: tauri-apps/tauri-action@v0
+      # SHA-256 of every file this runner built, so people can check a download against the
+      # release page. The paths come from the build step, through the environment, never
+      # pasted into the script.
+      - name: Checksums
+        shell: bash
+        env:
+          PATHS: ${{ steps.tauri.outputs.artifactPaths }}
+          SUMS: SHA256SUMS-${{ matrix.os }}.txt
+        run: |
+          node -e '
+            const fs = require("fs"), crypto = require("crypto"), path = require("path");
+            const files = JSON.parse(process.env.PATHS).filter((f) => fs.statSync(f).isFile());
+            const lines = files.map((f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex") + "  " + path.basename(f));
+            fs.writeFileSync(process.env.SUMS, lines.join("\n") + "\n");
+          '
+          cat "$SUMS"
+
+      # Signed build provenance for each file: `gh attestation verify <file> --repo <owner>/<repo>`
+      # shows it was built here, from this tag, by this workflow.
+      - name: Build provenance
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
         with:
-          args: ${{ matrix.args }} --config src-tauri/tauri.unsigned.conf.json
+          subject-checksums: SHA256SUMS-${{ matrix.os }}.txt
+
+      - name: Attach checksums to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          SUMS: SHA256SUMS-${{ matrix.os }}.txt
+        run: gh release upload "$TAG" "$SUMS" --clobber --repo "$GITHUB_REPOSITORY"

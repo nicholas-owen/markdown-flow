@@ -7,19 +7,100 @@ export const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS
 
 export const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
+/** The app's own back-end commands (src-tauri/src), loaded only in the desktop app. */
+async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<T>(cmd, args);
+}
+
+/**
+ * A read or save that did not happen, and why: the file changed on disk, the app may not
+ * read or write it, it is too large, or the system failed.
+ */
+export class SaveError extends Error {
+  constructor(public kind: "conflict" | "refused" | "too_large" | "io", message: string) {
+    super(message);
+    this.name = "SaveError";
+  }
+}
+
+const KINDS = ["conflict", "refused", "too_large", "io"] as const;
+
+/** The back end's `{ kind, message }` (or a plain string) as a SaveError. */
+function fileError(e: unknown): SaveError {
+  const err = e as { kind?: string; message?: string } | string;
+  if (typeof err === "object" && err && KINDS.includes(err.kind as (typeof KINDS)[number])) {
+    return new SaveError(err.kind as SaveError["kind"], err.message ?? "The file could not be used");
+  }
+  return new SaveError("io", typeof err === "string" ? err : String(e));
+}
+
+/**
+ * Reads a note. Local files go through the app's own read command: only notes, outside
+ * version-control and settings folders, inside what the user opened, and up to 20 MB.
+ */
 export async function readText(path: string): Promise<string> {
   const remote = backendFor(path);
   if (remote) return remote.readText(path);
-  const { readTextFile } = await import("@tauri-apps/plugin-fs");
-  return readTextFile(path);
+  try {
+    return await call<string>("read_document", { path });
+  } catch (e) {
+    throw fileError(e);
+  }
 }
 
-export async function writeText(path: string, text: string): Promise<void> {
+/** True if a save failed because the file changed on disk since it was read. */
+export const isSaveConflict = (e: unknown) => e instanceof SaveError && e.kind === "conflict";
+
+/**
+ * Saves a file. Local files go through the app's own save command, which writes atomically,
+ * and only notes and exports, outside version-control and settings folders.
+ *
+ * `expected` is the text last read from the file. If the file holds something else now, the
+ * save is refused with a "conflict" SaveError instead of overwriting the other change. Leave
+ * it out when the user has just picked the file in a save dialog.
+ */
+export async function writeText(path: string, text: string, expected?: string): Promise<void> {
   const remote = backendFor(path);
   if (remote) return remote.writeText(path, text);
-  const { writeTextFile } = await import("@tauri-apps/plugin-fs");
-  await writeTextFile(path, text);
+  try {
+    await call("save_document", { path, text, expected: expected ?? null });
+  } catch (e) {
+    throw fileError(e);
+  }
 }
+
+/** A remembered folder or file (src-tauri/src/access.rs). */
+export interface RememberedAccess { path: string; folder: boolean; used: number }
+
+/**
+ * Keeps a local file or folder the user opened available after a restart. The list is short
+ * and expires; the back end only accepts what is already open to the app.
+ */
+export async function rememberAccess(path: string): Promise<void> {
+  if (!isTauri() || backendFor(path)) return;
+  try { await call("remember_access", { path }); } catch { /* not open to the app: nothing to remember */ }
+}
+
+export const rememberedAccess = (): Promise<RememberedAccess[]> =>
+  isTauri() ? call<RememberedAccess[]>("remembered_access") : Promise.resolve([]);
+
+/** Forgets every remembered folder and file; access ends when the app next starts. */
+export const forgetAccess = (): Promise<void> => call("forget_access");
+
+/** Crash-recovery copies of unsaved tabs (src-tauri/src/drafts.rs). */
+export const drafts = {
+  save: (id: string, text: string) => call<void>("draft_save", { id, text }),
+  load: (id: string) => call<string | null>("draft_load", { id }),
+  keep: (ids: string[]) => call<void>("drafts_keep", { ids }),
+  clear: () => call<void>("drafts_clear"),
+};
+
+/** A web picture the user asked to see, fetched by the back end, as a data: URL. */
+export const fetchImage = (url: string) => call<string>("fetch_image", { url });
+
+/** A picture from inside an opened folder, as a data: URL. */
+export const readImage = (path: string) => call<string>("read_image", { path });
 
 export async function pickFilePath(): Promise<string | null> {
   const { open } = await import("@tauri-apps/plugin-dialog");
@@ -96,12 +177,15 @@ export function downloadWeb(name: string, text: string, type = "text/markdown") 
   URL.revokeObjectURL(url);
 }
 
-/** Open a web address in the user's default browser (never inside the app window). */
+/**
+ * Open a web address in the user's default browser (never inside the app window). In the
+ * desktop app the user is first shown the address and asked (src-tauri/src/links.rs), apart
+ * from GitHub's sign-in page.
+ */
 export async function openExternal(url: string): Promise<void> {
   if (!/^https?:\/\//i.test(url)) return;
   if (isTauri()) {
-    const { openUrl } = await import("@tauri-apps/plugin-opener");
-    await openUrl(url);
+    await call<boolean>("open_link", { url });
   } else {
     window.open(url, "_blank", "noopener,noreferrer");
   }

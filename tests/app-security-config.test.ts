@@ -1,0 +1,104 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+// Tests run from the project folder.
+const read = (p: string) => readFileSync(resolve(process.cwd(), p), "utf8");
+const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
+const security = conf.app.security;
+
+describe("the desktop app's security settings", () => {
+  it("has a content security policy", () => {
+    expect(security.csp).toBeTruthy();
+    expect(typeof security.csp).toBe("object");
+  });
+
+  it("runs only its own scripts", () => {
+    expect(security.csp["script-src"]).toBe("'self'");
+    expect(security.csp["default-src"]).toBe("'self'");
+    for (const v of Object.values(security.csp) as string[]) expect(v).not.toMatch(/unsafe-eval|\*|https?:(?!\/\/ipc\.localhost)/);
+  });
+
+  it("talks only to its own back end, and blocks plugins and forms", () => {
+    expect(security.csp["connect-src"]).toBe("ipc: http://ipc.localhost");
+    expect(security.csp["object-src"]).toBe("'none'");
+    expect(security.csp["form-action"]).toBe("'none'");
+    expect(security.csp["base-uri"]).toBe("'none'");
+  });
+
+  it("leaves the object prototype unfrozen, which the visual editor needs", () => {
+    // Milkdown assigns its own toString to an object; with Object.prototype frozen that throws
+    // and the visual editor never starts.
+    expect(security.freezePrototype ?? false).toBe(false);
+  });
+
+  it("lets Tauri add hashes for scripts but not styles, which Mermaid writes inline", () => {
+    expect(security.dangerousDisableAssetCspModification).toEqual(["style-src"]);
+  });
+
+  it("creates the main window in code, where navigation is locked down", () => {
+    const main = conf.app.windows.find((w: { label: string }) => w.label === "main");
+    expect(main.create).toBe(false);
+    const lib = read("src-tauri/src/lib.rs");
+    expect(lib).toContain(".on_navigation(allowed_navigation)");
+    expect(lib).toContain("NewWindowResponse::Deny");
+  });
+});
+
+describe("what the page may ask the back end to do", () => {
+  const caps = JSON.parse(read("src-tauri/capabilities/default.json")) as { permissions: (string | { identifier: string })[] };
+  const ids = caps.permissions.map((p) => (typeof p === "string" ? p : p.identifier));
+  const lib = read("src-tauri/src/lib.rs");
+
+  it("cannot write files itself: saving goes through save_document", () => {
+    expect(ids.filter((p) => /^fs:.*(write|remove|rename|mkdir|create|copy|truncate)|^fs:default$|^fs:.*-all$/.test(p))).toEqual([]);
+    expect(lib).toContain("files::save_document");
+  });
+
+  it("cannot open links itself: open_link asks the user first", () => {
+    expect(ids.filter((p) => p.startsWith("opener:") || p.startsWith("shell:"))).toEqual([]);
+    expect(lib).toContain("links::open_link");
+  });
+
+  it("has only the permissions it needs", () => {
+    expect([...ids].sort()).toEqual([
+      "core:default",
+      "dialog:allow-ask",
+      "dialog:allow-open",
+      "dialog:allow-save",
+      "fs:allow-read-dir",
+      "process:allow-restart",
+      "updater:default",
+    ]);
+  });
+
+  it("reads files only through the app's own checked command", () => {
+    expect(ids.filter((p) => p.startsWith("fs:"))).toEqual(["fs:allow-read-dir"]);
+    expect(lib).toContain("files::read_document");
+    expect(lib).toContain("images::read_image");
+    const fs = read("src/workspace/fs.ts");
+    expect(fs).not.toMatch(/readTextFile|readFile\(/);
+    expect(fs).toContain('call<string>("read_document"');
+  });
+
+  it("remembers folder access itself, not through the persisted-scope plugin", () => {
+    expect(lib).not.toContain("persisted_scope");
+    expect(read("src-tauri/Cargo.toml")).not.toContain("persisted-scope");
+    expect(lib).toContain("access::restore");
+    expect(lib).toContain("access::forget_access");
+  });
+
+  it("keeps recovery copies in files, not in the page's storage", () => {
+    const ws = read("src/workspace/useWorkspace.ts");
+    expect(ws).toContain("drafts.save(");
+    expect(ws).not.toMatch(/draft: isDirty/);
+    expect(lib).toContain("drafts::expire_old");
+  });
+
+  it("checks every GitHub request against the list of the ones the app makes", () => {
+    const gh = read("src-tauri/src/github.rs");
+    expect(gh).toMatch(/if !allowed_api_path\(path\)/);
+    expect(gh).toContain(".https_only(true)");
+    expect(gh).toMatch(/\.timeout\(/);
+  });
+});

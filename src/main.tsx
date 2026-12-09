@@ -8,6 +8,11 @@ import "./styles.css";
 import "./github/backend"; // lets github:// paths open like local files
 import App from "./App";
 import { isReloadKey } from "./commands/keys";
+import { installLinkGuard } from "./links/linkGuard";
+import { openExternal } from "./workspace/fs";
+
+// Links never take over the app window; document links open in the browser on Ctrl+click.
+installLinkGuard(document, (url) => void openExternal(url).catch(() => {}));
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

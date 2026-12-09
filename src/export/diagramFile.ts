@@ -1,5 +1,6 @@
 /** One diagram saved as an .svg file of its own, to open or place in other programs. */
 import { downloadWeb, isTauri, pickSavePath, writeText } from "../workspace/fs";
+import { inertMarkup } from "./inertMarkup";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** The diagram font is the app's own, which other programs lack, so name ones they have. */
@@ -12,9 +13,7 @@ const ICON_LABELS = "foreignObject { overflow: visible; } foreignObject div, for
  * real size, a white background, and well-formed XML.
  */
 export function standaloneSvg(svg: string): string {
-  const box = document.createElement("div");
-  box.innerHTML = svg;
-  const root = box.querySelector("svg");
+  const root = inertMarkup(svg).content.querySelector("svg");
   if (!root) throw new Error("Nothing was drawn");
 
   const view = (root.getAttribute("viewBox") ?? "").trim().split(/[\s,]+/).map(Number);

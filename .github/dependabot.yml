@@ -1,0 +1,31 @@
+# Weekly pull requests for dependency updates. Security updates come as soon as an advisory is
+# published (enable "Dependabot security updates" under Settings > Code security).
+version: 2
+updates:
+  # The pinned commits in .github/workflows/build.yml.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      # Minor and patch updates together; major versions one pull request each.
+      npm-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      cargo-minor:
+        update-types: [minor, patch]
