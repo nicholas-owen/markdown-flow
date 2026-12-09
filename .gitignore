@@ -11,9 +11,6 @@ src-tauri/gen
 .env
 .env.*
 
-# Local tooling
-.claude/
-
 # Working notes kept locally, not part of the published project
 TODO.md
 DESIGN.md
