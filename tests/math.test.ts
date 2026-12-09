@@ -52,6 +52,17 @@ describe("math in the visual editor", () => {
     expect(out).toBe(src);
   });
 
+  it("shows a mistake in one formula in red and still draws the rest of the note", async () => {
+    // Before: KaTeX threw on an unknown command and the whole visual view stayed empty.
+    const src = "Before $\\notacommand{x}$ after.\n\n$$\n\\frac{1}{\n$$\n\nGood: $a^2$ and the end.\n";
+    const { out, html } = await roundTrip(src);
+    expect(html).toContain("katex-error");
+    expect(html).toContain("Good:");
+    expect(html).toContain("the end.");
+    expect(html).toMatch(/class="katex"/);
+    expect(out).toBe(src);
+  });
+
   it("keeps prices as plain text, not equations", async () => {
     const { html } = await roundTrip("It costs $5 and $10 today.\n");
     expect(html).not.toContain("katex");
