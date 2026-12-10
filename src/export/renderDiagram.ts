@@ -1,5 +1,6 @@
 import { registerFontAwesome, usesIcons } from "./fontAwesome";
 import { inertMarkup } from "./inertMarkup";
+import { textColorFor } from "../editor/mermaidStyle";
 
 let counter = 0;
 let elkRegistered = false;
@@ -36,6 +37,11 @@ export async function loadMermaid() {
   return mermaid;
 }
 
+/** The colours of an XY chart's bars and lines, in order, in the light or dark theme. */
+export function xySeriesColours(dark: boolean): string[] {
+  return dark ? ["#8b93e8", "#4fc0ad", "#d9924a"] : ["#6d72c9", "#2f8f80", "#b5712f"];
+}
+
 /**
  * Charts and branch diagrams need several colours that stand apart. Mermaid derives them from
  * the box colour, which in our themes gives near-identical shades.
@@ -53,7 +59,7 @@ function seriesColours(dark: boolean) {
     commitLabelColor: dark ? "#e8e9f2" : "#1a1b25", commitLabelBackground: dark ? "#262938" : "#eef0fb",
     archEdgeColor: line, archEdgeArrowColor: line, archGroupBorderColor: line,
     treeView: { labelColor: dark ? "#e8e9f2" : "#1a1b25", lineColor: line },
-    xyChart: { plotColorPalette: dark ? "#8b93e8,#4fc0ad,#d9924a" : "#6d72c9,#2f8f80,#b5712f" },
+    xyChart: { plotColorPalette: xySeriesColours(dark).join(",") },
     // Mermaid works this one out with lighten() and darken() but no amount, which gives
     // "hsl(…, NaN%)", so points with no colour of their own were drawn near-black.
     quadrantPointFill: dark ? "#8b93e8" : "#5b5fd6",
@@ -123,6 +129,21 @@ export function stripIconTokens(code: string): string {
 }
 
 /**
+ * A pie writes every slice's percentage in one colour, which can't be read on a slice the
+ * diagram gave a pale or deep colour of its own. Each gets dark or white text to suit its slice.
+ */
+export function readablePieText(svg: string): string {
+  const box = inertMarkup(svg);
+  const slices = [...box.content.querySelectorAll("path.pieCircle")];
+  const texts = [...box.content.querySelectorAll("text.slice")];
+  if (!slices.length || slices.length !== texts.length) return svg;
+  texts.forEach((t, i) => {
+    t.setAttribute("style", `${t.getAttribute("style") ?? ""};fill:${textColorFor(slices[i].getAttribute("fill") ?? "")}`);
+  });
+  return box.innerHTML;
+}
+
+/**
  * Mermaid colours an entity's header and every other row, but leaves the rows between at the
  * theme colour, where the text colour chosen for the fill cannot be read. They get the fill too.
  */
@@ -186,7 +207,9 @@ export async function renderMermaid(code: string, opts: DiagramOptions = {}): Pr
   });
   try {
     const { svg } = await mermaid.render(id, withInit(code, init));
-    const filled = /\brow-rect-odd\b/.test(svg) ? fillEntityRows(svg) : svg;
+    let filled = /\brow-rect-odd\b/.test(svg) ? fillEntityRows(svg) : svg;
+    // Only a pie with slice colours of its own: the app's colours suit its text already.
+    if (/^\s*pie\b/m.test(code) && /%%\{[\s\S]*?\bpie\d+\b[\s\S]*?\}%%/.test(code)) filled = readablePieText(filled);
     return !asHtml && /^\s*(stateDiagram|usecase)/m.test(code) ? centreLabels(filled) : filled;
   } finally {
     document.getElementById(id)?.remove();
