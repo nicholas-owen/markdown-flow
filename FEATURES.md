@@ -26,7 +26,7 @@ Shortcuts below are for Windows and Linux. On macOS use `Cmd` in place of `Ctrl`
 
 **Insert menu.** Right-click in either editor, with nothing selected, to insert a table, diagram, code block, divider or note where you clicked. In Visual, the **+** beside an empty line offers the same. `Shift`+right-click gives the usual menu, with Paste and spelling.
 
-**Also supported:** GitHub-style tables and task lists, maths (`$E = mc^2$`), syntax-highlighted code blocks, Mermaid diagrams and pictures. Pictures saved beside a note show straight away; pictures from the web wait until you choose to show them (see [Privacy](#privacy-and-updates)).
+**Also supported:** GitHub-style tables and task lists, maths (`$E = mc^2$`; a price such as `$5` stays as typed), syntax-highlighted code blocks, Mermaid diagrams and pictures. Pictures saved beside a note show straight away; pictures from the web wait until you choose to show them (see [Privacy](#privacy-and-updates)).
 
 `Ctrl+B`, `Ctrl+I` and `Ctrl+E` make text bold, italic or code in both views. The full list of shortcuts is in **Settings**, under Keyboard shortcuts.
 
@@ -49,21 +49,38 @@ Several of these are still marked as beta by Mermaid, and may not display in oth
 
 ### Editing by clicking
 
-| Diagram | Colour boxes | Colour connectors | Edit text and connectors |
-| ------- | ------------ | ----------------- | ------------------------ |
-| Flowchart | Yes | Yes | Yes, including shapes and grouping |
-| Swimlane | Yes | Yes | In the code |
-| C4 | Yes (fill and outline) | Yes | In the code |
-| State, class, entity relationship | Yes | No | Yes |
-| Sequence | Participants and their lifelines | No | Yes |
-| Requirement, block, use case | Yes | No | In the code |
-| All others | In the code | In the code | In the code |
+Click a part of a diagram in the Visual view (a shape, connector, slice, bar, task or label) to open a small picker for it. **Double-click** to type text in place; on a chart, double-click opens the picker with the cursor in its first box.
 
-- **Click a box or shape** to colour it, and where the table allows, change its text or connect it to another.
-- **Click a connector** to set its text, change its arrow or delete it.
-- **Double-click** to type text in place.
+| Diagram | What you can change by clicking |
+| ------- | ------------------------------- |
+| Flowchart, swimlane | Shapes: text, shape, fill, outline, border. Connectors: text, colour, style, delete. Connect shapes, and group them into titled boxes (in swimlanes, the lanes stay as written) |
+| State, class, entity relationship | Box text, fill and outline. Connectors: text, arrow type, ends, delete. Add connectors |
+| Sequence | Participant text, box, outline and lifeline colour. Messages: text, arrow type, delete. Add messages |
+| Block | Block and group text, fill, outline, border |
+| C4 | Name, description, technology (or type), fill and outline. Connectors: text, technology, colour |
+| Requirement | Kind, ID, text, risk and verify method; an element's type and doc ref; fill and outline. Relationships: kind |
+| Use case | Actor and use case labels, fill and outline |
+| Pie | Title, slice labels, values and colours |
+| XY (bar and line) | Title, axis titles, categories, bar and line values, the value range, colour per series |
+| Quadrant | Title, axis and quadrant labels, quadrant colours; point names, positions and colours |
+| Radar | Title, axis labels, curve names, values and colours, the scale |
+| Treemap | Names, values and colours |
+| Gantt | Title, section names; task names, start, end, status, critical and milestone |
+| Timeline | Title, sections, periods and events |
+| Kanban | Column and card text; a card's assignee, priority and ticket |
+| User journey | Title, sections; task names, scores (1 to 5) and people |
+| Mind map | Node text and shape |
+| Git | Commit ID, tag and type; branch names and colours |
+| Sankey | Node names and flow amounts |
+| Tree view, fishbone | Names |
+| Architecture | Service and group labels and icons |
+| Venn | In the code |
 
-Changes are saved in the diagram's own code. Sequence colours are saved as a style rule at the top of the diagram, which some viewers ignore.
+- **Every change is saved in the diagram's own code**, so it looks the same in other viewers and in exports. Each change is drawn before it is kept: if Mermaid could not draw it, a message says so and the code is left as it was.
+- **Names used on several lines** are changed on every one: a git branch, a commit ID that a cherry-pick names, a Sankey node. Boxes in state, class, entity relationship and use case diagrams keep their name in the code and get new display text, so nothing else needs to change.
+- **Colours Mermaid has no statement for**, such as chart, slice and git branch colours, are saved in an `%%{init}%%` line at the top of the diagram. Sequence colours are saved as a style rule there, which some viewers ignore.
+
+**Your own colours.** Colours and themes in a diagram's front matter (`config:` then `themeVariables:` or `theme:`) are used as written, over the app's own. A diagram with a theme of its own keeps it in both light and dark mode.
 
 **Icons.** Write `fa:fa-car` in a label (or `fab:fa-github`, `far:fa-user`) for a [Font Awesome Free](https://fontawesome.com/search?ic=free) icon. They work offline and in exports.
 

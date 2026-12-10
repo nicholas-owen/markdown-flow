@@ -66,19 +66,18 @@ Choose **GitHub** in the M menu, or **Open GitHub Repo** in the toolbar, to sign
 
 ### Editing diagrams visually
 
-In the Visual view, Mermaid `graph` and `flowchart` diagrams can be edited by clicking on them:
+In the Visual view, every Mermaid diagram type except Venn can be edited by clicking it. Click a shape, connector, slice, bar, task or label to open a small picker for its text, numbers and colours; **double-click** to type text in place. [FEATURES.md](FEATURES.md#editing-by-clicking) lists what each type offers.
 
-- **Click a shape** to change its shape, fill, outline and border, connect it to another shape, or group it with others into a titled box.
-- **Click a connector** (or its label) to set its text, colour and style, or delete it. **Click a box** to rename, style or remove it.
-- **Double-click** a shape, box title or connector label to type its text in place.
+- **Flowcharts and swimlanes:** change a shape's shape, fill, outline and border, connect it to another shape, or group shapes into a titled box. Click a connector (or its label) to set its text, colour and style, or delete it.
+- **State, class, entity relationship and sequence diagrams:** change text, add connectors (or messages) with **Connect to…**, and change a connector's text, arrow type or ends. A renamed box keeps its name in the code and gets new display text.
+- **Block, C4, requirement and use case diagrams:** change text and the fields each one has (a C4 description, a requirement's risk, and so on), and colour boxes.
+- **Charts** (pie, XY, quadrant, radar, treemap, Gantt, Sankey) and **timeline, kanban, user journey, mind map, git, tree view, fishbone and architecture** diagrams: change titles, labels, values and, where Mermaid allows, colours, shapes, icons and statuses.
 
-Every change is written into the diagram's ordinary Mermaid code, so it looks the same on GitHub and in exports. Mermaid numbers connectors by their order in the file: if you add or delete connectors **by hand** above a coloured one, its colour moves.
+Every change is written into the diagram's ordinary Mermaid code, so it looks the same on GitHub and in exports. It is drawn before it is kept: anything Mermaid can't draw is refused with a message. A name used on several lines, such as a git branch or a Sankey node, is renamed on every line. Colours Mermaid has no statement for, such as chart colours, are saved in an `%%{init}%%` line at the top of the diagram. Mermaid numbers connectors by their order in the file: if you add or delete connectors **by hand** above a coloured one, its colour moves.
+
+Colours and themes set in a diagram's own front matter (`config:` then `themeVariables:` or `theme:`) are used as written, over the app's own.
 
 **Save one diagram as an image:** open it with **Edit**, then **Export SVG** underneath. The file uses light colours, and keeps the ones you set.
-
-**Other diagrams:** swimlane, state, class, entity relationship, requirement, block, use case and C4 diagrams can be coloured the same way: click a box to set its fill and outline (and, except in C4, a thicker or dashed border). Swimlane and C4 connectors can be coloured too; in the others Mermaid has no way to colour a connector.
-
-In **state, class, entity relationship and sequence** diagrams you can also change text and connections: click or double-click a box to change what it says, use **Connect to…** to add a connector (or message), and click a connector to change its text, arrow type or ends, or delete it. A renamed box keeps its name in the code and gets new display text. In sequence diagrams you can also colour a participant's box, outline and lifeline; Mermaid has no statement for that, so it is saved as a style rule at the top of the diagram. Everything else, and boxes whose names contain spaces (outside sequence diagrams), is edited as code.
 
 ### Notes
 
@@ -96,7 +95,7 @@ In **state, class, entity relationship and sequence** diagrams you can also chan
 - **Command palette** (`Ctrl+P`): run any command, jump to a file, or type `#` to jump to a heading.
 - **Search** across every note in the open folder (`Ctrl+Shift+F`).
 - **Panels** on the left: Files, Outline, Properties (the YAML front matter at the top of a note) and Backlinks (notes that link here with `[[Note name]]`).
-- **Maths** (`$E = mc^2$`), **Mermaid diagrams** (a ` ```mermaid ` block) and **syntax-highlighted code**.
+- **Maths** (`$E = mc^2$`; a price such as `$5` stays as typed), **Mermaid diagrams** (a ` ```mermaid ` block) and **syntax-highlighted code**.
 - **Icons in diagrams:** write `fa:fa-car` in a label (or `fab:fa-github`, `far:fa-user`) for a [Font Awesome Free](https://fontawesome.com/search?ic=free) icon. They work offline and in exports.
 - **Focus mode** (`Ctrl+Shift+Enter`) for distraction-free writing, with a word goal and timer, typewriter scrolling and dimming of all but the current paragraph. `Esc` leaves.
 - **Export** to HTML or PDF, from the Export button, with a footer giving the file name, date, time and app version (on every page in PDF). A single diagram can be saved as SVG.
