@@ -1,6 +1,7 @@
 import { registerFontAwesome, usesIcons } from "./fontAwesome";
 import { inertMarkup } from "./inertMarkup";
 import { textColorFor } from "../editor/mermaidStyle";
+import { parse as parseYaml } from "yaml";
 
 let counter = 0;
 let elkRegistered = false;
@@ -110,6 +111,53 @@ export function withInit(code: string, init: string): string {
   return `${head}%%{init: ${init}}%%\n${code.slice(head.length)}`;
 }
 
+type Settings = Record<string, unknown>;
+const isSettings = (v: unknown): v is Settings => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * Keeps theme values that are plain text, numbers or yes/no (or groups of them), and drops any
+ * that could end the init line they are copied into, or open markup.
+ */
+function plainValues(vars: Settings): Settings {
+  const out: Settings = {};
+  for (const [key, value] of Object.entries(vars)) {
+    if (isSettings(value)) out[key] = plainValues(value);
+    else if (typeof value === "number" || typeof value === "boolean") out[key] = value;
+    else if (typeof value === "string" && !/[%{}<>\r\n]/.test(value)) out[key] = value;
+  }
+  return out;
+}
+
+/**
+ * The theme a diagram's front matter asks for (`config: theme:` and `config: themeVariables:`).
+ * The app's own init line would otherwise override them, as an init line wins over front matter.
+ */
+export function frontMatterTheme(code: string): { theme?: string; themeVariables?: Settings } {
+  const head = FRONT_MATTER.exec(code)?.[0];
+  if (!head) return {};
+  let data: unknown;
+  try {
+    data = parseYaml(head.replace(/^\s*---\r?\n/, "").replace(/\r?\n---[ \t]*\r?\n$/, ""));
+  } catch {
+    return {}; // Mermaid reports front matter it can't read
+  }
+  const config = isSettings(data) && isSettings(data.config) ? data.config : {};
+  return {
+    theme: typeof config.theme === "string" && /^[\w-]+$/.test(config.theme) ? config.theme : undefined,
+    themeVariables: isSettings(config.themeVariables) ? plainValues(config.themeVariables) : undefined,
+  };
+}
+
+/** The app's colours with the diagram's own on top; groups such as `xyChart` are merged too. */
+export function mergeThemeVariables(app: Settings, own: Settings = {}): Settings {
+  const out: Settings = { ...app };
+  for (const [key, value] of Object.entries(own)) {
+    const base = out[key];
+    out[key] = isSettings(base) && isSettings(value) ? { ...base, ...value } : value;
+  }
+  return out;
+}
+
 export interface DiagramOptions {
   theme?: "default" | "dark";
   /**
@@ -193,10 +241,14 @@ export async function renderMermaid(code: string, opts: DiagramOptions = {}): Pr
     elkRegistered = true;
   }
   const id = `mf-mmd-${++counter}`;
+  // A theme named in the front matter is used as it is; otherwise the app's colours, with
+  // any the front matter sets on top.
+  const own = frontMatterTheme(code);
+  const ownTheme = own.theme && own.theme !== "base" ? own.theme : undefined;
   // The init directive sets these for this one diagram without touching global config.
   const init = JSON.stringify({
-    theme: "base",
-    themeVariables: diagramThemeVariables(theme === "dark"),
+    theme: ownTheme ?? "base",
+    themeVariables: ownTheme ? own.themeVariables ?? {} : mergeThemeVariables(diagramThemeVariables(theme === "dark"), own.themeVariables),
     htmlLabels: asHtml,
     flowchart: { htmlLabels: asHtml },
     ...(elkRegistered ? { layout } : {}),
@@ -209,7 +261,8 @@ export async function renderMermaid(code: string, opts: DiagramOptions = {}): Pr
     const { svg } = await mermaid.render(id, withInit(code, init));
     let filled = /\brow-rect-odd\b/.test(svg) ? fillEntityRows(svg) : svg;
     // Only a pie with slice colours of its own: the app's colours suit its text already.
-    if (/^\s*pie\b/m.test(code) && /%%\{[\s\S]*?\bpie\d+\b[\s\S]*?\}%%/.test(code)) filled = readablePieText(filled);
+    const ownSlices = /%%\{[\s\S]*?\bpie\d+\b[\s\S]*?\}%%/.test(code) || Object.keys(own.themeVariables ?? {}).some((k) => /^pie\d+$/.test(k));
+    if (/^\s*pie\b/m.test(code) && (ownSlices || ownTheme)) filled = readablePieText(filled);
     return !asHtml && /^\s*(stateDiagram|usecase)/m.test(code) ? centreLabels(filled) : filled;
   } finally {
     document.getElementById(id)?.remove();
