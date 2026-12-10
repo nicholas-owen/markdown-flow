@@ -627,7 +627,9 @@ html[data-focus="on"] .fx-canvas, html[data-focus="on"] .block-hl { display: non
 .diagram-out [data-chart]:hover, .diagram-out [data-chart]:focus-visible { filter: drop-shadow(0 0 3px var(--accent)); }
 .dp-head { max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px var(--font-ui); color: var(--text); }
 .dp-fields { display: grid; gap: 6px; }
+.chart-palette .dp-label { width: 62px; }
 .dp-field { align-items: center; }
+.dp-field select { flex: 1; min-width: 0; width: 150px; height: 24px; padding: 0 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-sunken); color: var(--text); font: 12px var(--font-ui); }
 .dp-row { display: flex; align-items: flex-start; gap: 8px; }
 .dp-grid { display: grid; grid-template-columns: repeat(7, 18px); gap: 5px; }
 .dp-label { width: 48px; line-height: 18px; font-size: 11px; color: var(--text-muted); text-align: left; }

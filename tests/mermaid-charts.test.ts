@@ -32,13 +32,14 @@ describe("theme variables in a diagram's own init line", () => {
 });
 
 describe("which charts can be edited", () => {
-  it("knows quadrant, XY and pie charts, after front matter and directives", () => {
+  it("knows the charts it can edit, after front matter and directives", () => {
     expect(chartType("quadrantChart\n  A: [0.1, 0.2]")).toBe("quadrant");
     expect(chartType("%%{init: {}}%%\nxychart-beta horizontal\n  bar [1]")).toBe("xy");
     expect(chartType("xychart\n  bar [1]")).toBe("xy");
     expect(chartType("---\ntitle: x\n---\n%% note\npie title T")).toBe("pie");
     expect(chartType("graph TD\n A")).toBeNull();
-    expect(chartType("radar-beta")).toBeNull();
+    expect(chartType("radar-beta")).toBe("radar");
+    expect(chartType("sankey-beta")).toBeNull();
   });
 });
 
@@ -248,5 +249,148 @@ describe("tagging the drawn parts", () => {
     const shared = svg('<path class="pieCircle"></path><g class="legend"></g>');
     markChart('pie\n  "A" : 1\n  "A" : 2', shared);
     expect(tags(shared)).toEqual([]);
+  });
+});
+
+const radar = [
+  "radar-beta",
+  "    title Skills",
+  '    axis w["Writing"], e["Editing"]',
+  "    axis d",
+  '    curve me["Me"]{4, 3, 2}, bob{ w: 3, e: 4, d: 1 }',
+  "    max 5",
+].join("\n");
+
+describe("radar charts", () => {
+  it("knows radar charts, with axes and curves several to a line", () => {
+    expect(chartType(radar)).toBe("radar");
+    expect(chartShape(radar)).toBe("axes 3 curves 2");
+    expect(value(radar, "axis:2", "label")).toBe("d");
+    expect(value(radar, "curve:1", "values")).toBe("w: 3, e: 4, d: 1");
+    expect(value(radar, "scale", "max")).toBe("5");
+  });
+
+  it("renames an axis or curve without touching the others on its line", () => {
+    expect(set(radar, "axis:1", "label", 'Proof "reading"')).toContain(`    axis w["Writing"], e["Proof 'reading'"]\n`);
+    expect(set(radar, "axis:2", "label", "Design")).toContain('    axis d["Design"]\n');
+    expect(set(radar, "axis:2", "label", "d")).toBe(radar); // the id alone needs no label
+    expect(set(radar, "curve:1", "label", "Bob")).toContain('curve me["Me"]{4, 3, 2}, bob["Bob"]{ w: 3, e: 4, d: 1 }');
+  });
+
+  it("takes values as plain or named numbers, not a mix", () => {
+    expect(set(radar, "curve:0", "values", "5,1, 2.5")).toContain('curve me["Me"]{5, 1, 2.5}, bob');
+    expect(set(radar, "curve:1", "values", "w: 1, e:2, d: 3")).toContain("bob{w: 1, e: 2, d: 3}");
+    expect(set(radar, "curve:0", "values", "5, e: 1")).toBeNull();
+    expect(set(radar, "curve:0", "values", "five")).toBeNull();
+  });
+
+  it("sets the scale and the curve colours", () => {
+    expect(set(radar, "scale", "max", "10")).toContain("    max 10");
+    expect(set(radar, "scale", "max", "")).not.toContain("max");
+    expect(set(radar, "scale", "min", "1")).toContain("radar-beta\n    min 1\n");
+    expect(set(radar, "scale", "min", "low")).toBeNull();
+    const red = set(radar, "curve:1", "colour", "#e03131")!;
+    expect(getThemeVariable(red, ["cScale1"])).toBe("#e03131");
+    expect(set(red, "curve:1", "colour", null)).toBe(radar);
+  });
+
+  it("tags axis labels, curves, legend entries and rings", () => {
+    const host = svg(`<g><circle class="radarGraticule"></circle><circle class="radarGraticule"></circle>
+      <text class="radarAxisLabel">Writing</text><text class="radarAxisLabel">Editing</text><text class="radarAxisLabel">d</text>
+      <path class="radarCurve-0"></path><path class="radarCurve-1"></path>
+      <g><rect class="radarLegendBox-0"></rect><text>Me</text></g><text class="radarTitle">Skills</text></g>`);
+    markChart(radar, host);
+    expect(tags(host)).toEqual(["circle=scale", "circle=scale", "text=axis:0", "text=axis:1", "text=axis:2", "path=curve:0", "path=curve:1", "g=curve:0", "text=title"]);
+    expect(host.querySelectorAll('[data-chart="scale"][tabindex]').length).toBe(1);
+  });
+});
+
+const treemap = ['treemap-beta', '"Project"', '    "Code": 60', '    "Docs": 25:::hot', 'classDef hot fill:#ff0000'].join("\n");
+
+describe("treemaps", () => {
+  it("reads groups and boxes, and leaves a box with its own class without colours", () => {
+    expect(chartType(treemap)).toBe("treemap");
+    expect(chartPart(treemap, "node:0")?.title).toBe('Group "Project"');
+    expect(chartPart(treemap, "node:0")?.fields.map((f) => f.key)).toEqual(["name", "colour"]);
+    expect(chartPart(treemap, "node:2")?.fields.map((f) => f.key)).toEqual(["name", "value"]);
+    expect(set(treemap, "node:2", "colour", "#ff8787")).toBeNull();
+  });
+
+  it("changes names and values", () => {
+    expect(set(treemap, "node:1", "name", 'Source "code"')).toContain(`    "Source 'code'": 60\n`);
+    expect(set(treemap, "node:2", "value", "30")).toContain('    "Docs": 30:::hot\n');
+    expect(set(treemap, "node:0", "value", "30")).toBeNull(); // a group's size is its boxes'
+    expect(set(treemap, "node:1", "value", "-1")).toBeNull();
+  });
+
+  it("colours with one class per colour, removed when no longer used", () => {
+    const one = set(treemap, "node:1", "colour", "#1864ab")!;
+    expect(one).toContain('    "Code": 60:::fill_1864ab\n');
+    expect(one.endsWith("classDef hot fill:#ff0000\nclassDef fill_1864ab fill:#1864ab,color:#ffffff")).toBe(true);
+    const two = set(one, "node:0", "colour", "#1864ab")!;
+    expect(two.match(/classDef fill_1864ab/g)).toHaveLength(1);
+    const pale = set(two, "node:1", "colour", "#fff3bf")!;
+    expect(pale).toContain("classDef fill_fff3bf fill:#fff3bf,color:#1a1b25");
+    expect(pale).toContain("classDef fill_1864ab"); // still on the group
+    expect(set(set(pale, "node:0", "colour", null)!, "node:1", "colour", null)).toBe(treemap);
+  });
+
+  it("finds boxes by name, also when cut short to fit", () => {
+    const host = svg(`<g class="treemapSection"><text class="treemapSectionLabel"></text></g>
+      <g class="treemapSection"><text class="treemapSectionLabel">Project</text></g>
+      <g class="treemapLeafGroup"><rect></rect><text class="treemapLabel">Co…</text></g>
+      <g class="treemapLeafGroup"><rect></rect><text class="treemapLabel">Docs</text></g>`);
+    markChart(treemap, host);
+    expect(tags(host)).toEqual(["g=node:0", "g=node:1", "g=node:2"]);
+  });
+});
+
+const gantt = [
+  "gantt",
+  "    title Plan",
+  "    dateFormat YYYY-MM-DD",
+  "    section Build",
+  "    Design : crit, d1, 2026-01-05, 5d",
+  "    Develop : 10d",
+  "    section Ship",
+  "    Release : milestone, after d1, 0d",
+].join("\n");
+
+describe("Gantt charts", () => {
+  it("reads tasks with their tags, id, start and end", () => {
+    expect(chartType(gantt)).toBe("gantt");
+    expect(chartShape(gantt)).toBe("tasks 3 sections 2");
+    expect(value(gantt, "task:0", "crit")).toBe("crit");
+    expect(value(gantt, "task:0", "start")).toBe("2026-01-05");
+    expect(value(gantt, "task:1", "start")).toBe("");
+    expect(value(gantt, "task:1", "end")).toBe("10d");
+    expect(value(gantt, "task:2", "milestone")).toBe("milestone");
+    expect(value(gantt, "section:1", "text")).toBe("Ship");
+  });
+
+  it("changes a task's status and tags", () => {
+    expect(set(gantt, "task:1", "status", "done")).toContain("    Develop : done, 10d\n");
+    expect(set(gantt, "task:0", "status", "active")).toContain("    Design : crit, active, d1, 2026-01-05, 5d\n");
+    expect(set(gantt, "task:0", "crit", "")).toContain("    Design : d1, 2026-01-05, 5d\n");
+    expect(set(gantt, "task:2", "milestone", "")).toContain("    Release : after d1, 0d");
+  });
+
+  it("changes names and dates, refusing what would break the line", () => {
+    expect(set(gantt, "task:1", "name", "Build it")).toContain("    Build it : 10d\n");
+    expect(set(gantt, "task:1", "name", "Build: it")).toBeNull();
+    expect(set(gantt, "task:1", "start", "after d1")).toContain("    Develop : after d1, 10d\n");
+    expect(set(gantt, "task:0", "start", "")).toBeNull(); // it has an id, so needs a start
+    expect(set(gantt, "task:0", "end", "2026-01-12")).toContain("    Design : crit, d1, 2026-01-05, 2026-01-12\n");
+    expect(set(gantt, "task:0", "end", "5d, 6d")).toBeNull();
+    expect(set(gantt, "section:0", "text", "Make")).toContain("    section Make\n");
+    expect(set(gantt, "title", "text", "")).not.toContain("title");
+  });
+
+  it("tags bars by task id, numbering tasks without one as Mermaid does", () => {
+    const host = svg(`<rect id="mf-mmd-3-task2" class="task milestone"></rect><rect id="mf-mmd-3-d1" class="task crit0"></rect>
+      <rect id="mf-mmd-3-task1" class="task"></rect><text id="mf-mmd-3-task1-text" class="taskText">Develop</text>
+      <text class="sectionTitle">Build</text><text class="sectionTitle">Ship</text><text class="titleText">Plan</text>`);
+    markChart(gantt, host);
+    expect(tags(host)).toEqual(["rect=task:2", "rect=task:0", "rect=task:1", "text=task:1", "text=section:0", "text=section:1", "text=title"]);
   });
 });

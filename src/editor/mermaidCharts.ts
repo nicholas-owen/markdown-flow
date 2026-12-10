@@ -7,13 +7,15 @@
 import { getThemeVariable, setThemeVariable } from "./mermaidInit";
 import { textColorFor } from "./mermaidStyle";
 
-export type ChartType = "quadrant" | "xy" | "pie";
+export type ChartType = "quadrant" | "xy" | "pie" | "radar" | "treemap" | "gantt";
 
 export interface ChartField {
   key: string;
   label: string;
-  kind: "text" | "number" | "colour";
+  kind: "text" | "number" | "colour" | "choice";
   value: string;
+  /** For a choice: each option's value and name. */
+  options?: [string, string][];
   /** For colours: the full set of fills, or the few strong outline colours. */
   swatches?: "fill" | "outline";
   min?: number;
@@ -65,6 +67,9 @@ export function chartType(code: string): ChartType | null {
   if (/^quadrantChart\b/.test(head)) return "quadrant";
   if (/^xychart(-beta)?\b/.test(head)) return "xy";
   if (/^pie\b/.test(head)) return "pie";
+  if (/^radar(-beta)?\b/.test(head)) return "radar";
+  if (/^treemap(-beta)?\b/.test(head)) return "treemap";
+  if (/^gantt\b/.test(head)) return "gantt";
   return null;
 }
 
@@ -414,6 +419,279 @@ function setPie(code: string, id: string, key: string, value: string | null): st
   return lines.join("\n");
 }
 
+// ---- Radar charts
+
+/** An axis or curve, and where it sits in its line (a line can hold several). */
+interface RadarItem { line: Line; start: number; end: number; id: string; label?: string; values?: string }
+interface Radar { title?: Line; axes: RadarItem[]; curves: RadarItem[]; max?: Line; min?: Line }
+
+function radarItems(line: Line, curve: boolean): RadarItem[] {
+  const re = curve ? /([A-Za-z_][\w-]*)\s*(?:\[\s*"([^"]*)"\s*\])?\s*\{([^}]*)\}/g : /([A-Za-z_][\w-]*)\s*(?:\[\s*"([^"]*)"\s*\])?/g;
+  re.lastIndex = curve ? 5 : 4; // after the keyword
+  const items: RadarItem[] = [];
+  for (let m = re.exec(line.text); m; m = re.exec(line.text)) {
+    items.push({ line, start: m.index, end: m.index + m[0].length, id: m[1], label: m[2], values: m[3] });
+  }
+  return items;
+}
+
+function readRadar(body: Line[]): Radar {
+  const r: Radar = { axes: [], curves: [] };
+  for (const line of body.slice(1)) {
+    const t = line.text;
+    if (/^title\s/.test(t)) r.title = line;
+    else if (/^axis\s/.test(t)) r.axes.push(...radarItems(line, false));
+    else if (/^curve\s/.test(t)) r.curves.push(...radarItems(line, true));
+    else if (/^max\s/.test(t)) r.max = line;
+    else if (/^min\s/.test(t)) r.min = line;
+  }
+  return r;
+}
+
+const radarName = (item: RadarItem) => item.label ?? item.id;
+/** "4, 3, 2" or "w: 4, e: 3": all plain numbers, or all named. Null if neither. */
+function radarValues(text: string): string | null {
+  const items = text.split(",").map((s) => s.trim());
+  if (items.every((v) => number(v) !== null)) return items.map((v) => number(v)).join(", ");
+  const named = items.map((v) => /^([A-Za-z_][\w-]*)\s*:\s*(\S+)$/.exec(v));
+  if (named.every((m) => m && number(m[2]) !== null)) return named.map((m) => `${m![1]}: ${number(m![2])}`).join(", ");
+  return null;
+}
+
+function radarPart(code: string, r: Radar, id: string): ChartPart | null {
+  if (id === "title") return { title: "Title", fields: [field("text", "Title", afterKeyword(r.title))] };
+  if (id === "scale") {
+    return { title: "Scale", fields: [field("max", "Largest", afterKeyword(r.max), { kind: "number" }), field("min", "Smallest", afterKeyword(r.min), { kind: "number" })] };
+  }
+  let m = /^axis:(\d+)$/.exec(id);
+  const axis = m ? r.axes[Number(m[1])] : undefined;
+  if (axis) return { title: `Axis "${radarName(axis)}"`, fields: [field("label", "Label", radarName(axis))] };
+  m = /^curve:(\d+)$/.exec(id);
+  const k = Number(m?.[1]);
+  const curve = r.curves[k];
+  if (!m || !curve) return null;
+  return {
+    title: `Curve "${radarName(curve)}"`,
+    fields: [
+      field("label", "Name", radarName(curve)),
+      field("values", "Values", radarValues(curve.values ?? "") ?? (curve.values ?? "").trim()),
+      colour("colour", "Colour", getThemeVariable(code, [`cScale${k % 12}`])),
+    ],
+  };
+}
+
+function setRadar(code: string, id: string, key: string, value: string | null): string | null {
+  const { lines, body } = statements(code);
+  const r = readRadar(body);
+  const text = oneLine(value ?? "");
+  const setLine = (at: Line | undefined, next: string | null) => {
+    if (at && next === null) lines.splice(at.i, 1);
+    else if (at) put(lines, at, next!);
+    else if (next !== null) insertAfterHeader(lines, body, next);
+  };
+  /** Rewrites one axis or curve, leaving the others on its line as they are. */
+  const setItem = (item: RadarItem, labelText: string | undefined, values?: string) => {
+    // No label is needed when it would only repeat the id.
+    const named = labelText && !(labelText === item.id && item.label === undefined) ? `["${labelText.replace(/"/g, "'")}"]` : "";
+    const written = `${item.id}${named}${values !== undefined ? `{${values}}` : ""}`;
+    put(lines, item.line, item.line.text.slice(0, item.start) + written + item.line.text.slice(item.end));
+  };
+
+  if (id === "title") setLine(r.title, text ? `title ${text}` : null);
+  else if (id === "scale") {
+    if (key !== "max" && key !== "min") return null;
+    const n = text ? number(text) : null;
+    if (text && n === null) return null;
+    setLine(r[key], n === null ? null : `${key} ${n}`);
+  } else if (id.startsWith("axis:")) {
+    const axis = r.axes[Number(id.slice(5))];
+    if (!axis || key !== "label") return null;
+    setItem(axis, text || undefined);
+  } else {
+    const k = Number(/^curve:(\d+)$/.exec(id)?.[1] ?? NaN);
+    const curve = r.curves[k];
+    if (!curve) return null;
+    if (key === "colour") return setThemeVariable(code, [`cScale${k % 12}`], value || null);
+    if (key === "label") setItem(curve, text || undefined, curve.values);
+    else if (key === "values") {
+      const values = radarValues(text);
+      if (values === null) return null;
+      setItem(curve, curve.label, values);
+    } else return null;
+  }
+  return lines.join("\n");
+}
+
+// ---- Treemaps
+
+interface TreeNode { line: Line; name: string; value?: string; cls?: string }
+
+const TREE_NODE = /^"([^"]*)"\s*(?::\s*(-?[\d.]+))?\s*(?::::([\w-]+))?$/;
+/** The classes added here for colours, one per colour: fill_ff8787. */
+const OUR_FILL = /^fill_([0-9a-f]{6})$/i;
+
+function readTreemap(body: Line[]): TreeNode[] {
+  return body.slice(1).flatMap((line) => {
+    const m = TREE_NODE.exec(line.text);
+    return m ? [{ line, name: m[1], value: m[2], cls: m[3] }] : [];
+  });
+}
+
+function treemapPart(nodes: TreeNode[], id: string): ChartPart | null {
+  const n = nodes[Number(/^node:(\d+)$/.exec(id)?.[1] ?? NaN)];
+  if (!n) return null;
+  const ours = OUR_FILL.exec(n.cls ?? "");
+  return {
+    title: `${n.value === undefined ? "Group" : "Box"} "${n.name}"`,
+    fields: [
+      field("name", "Name", n.name),
+      ...(n.value !== undefined ? [field("value", "Value", n.value, { kind: "number", min: 0 })] : []),
+      // A class of the diagram's own is left alone.
+      ...(n.cls && !ours ? [] : [colour("colour", "Colour", ours ? `#${ours[1].toLowerCase()}` : "")]),
+    ],
+  };
+}
+
+/** Adds the colour classes in use and removes those no longer used. */
+function tidyFills(code: string): string {
+  const { lines, body } = statements(code);
+  const used = new Set(readTreemap(body).map((n) => n.cls).filter((c): c is string => !!c && OUR_FILL.test(c)));
+  const defined = new Set<string>();
+  for (let j = body.length - 1; j >= 0; j--) {
+    const m = /^classDef\s+(fill_[0-9a-f]{6})\b/i.exec(body[j].text);
+    if (!m) continue;
+    if (!used.has(m[1]) || defined.has(m[1])) lines.splice(body[j].i, 1);
+    else defined.add(m[1]);
+  }
+  const missing = [...used].filter((c) => !defined.has(c));
+  if (!missing.length) return lines.join("\n");
+  let last = lines.length - 1;
+  while (last > 0 && !lines[last].trim()) last--;
+  const eol = lines[0]?.endsWith("\r") ? "\r" : "";
+  lines.splice(last + 1, 0, ...missing.map((c) => {
+    const fill = `#${OUR_FILL.exec(c)![1].toLowerCase()}`;
+    return `classDef ${c} fill:${fill},color:${textColorFor(fill)}${eol}`;
+  }));
+  return lines.join("\n");
+}
+
+function setTreemap(code: string, id: string, key: string, value: string | null): string | null {
+  const { lines, body } = statements(code);
+  const n = readTreemap(body)[Number(/^node:(\d+)$/.exec(id)?.[1] ?? NaN)];
+  if (!n) return null;
+  let { name, value: amount, cls } = n;
+  const text = oneLine(value ?? "");
+  if (key === "name") {
+    name = text.replace(/"/g, "'");
+    if (!name) return null;
+  } else if (key === "value") {
+    const v = number(text, 0);
+    if (amount === undefined || v === null) return null;
+    amount = v;
+  } else if (key === "colour") {
+    if ((cls && !OUR_FILL.test(cls)) || (value && !/^#[0-9a-f]{6}$/i.test(value))) return null;
+    cls = value ? `fill_${value.slice(1).toLowerCase()}` : undefined;
+  } else return null;
+  put(lines, n.line, `"${name}"${amount !== undefined ? `: ${amount}` : ""}${cls ? `:::${cls}` : ""}`);
+  return tidyFills(lines.join("\n"));
+}
+
+// ---- Gantt charts
+
+interface Task { line: Line; name: string; tags: string[]; id?: string; start?: string; end: string; drawnId: string; known: boolean }
+interface Gantt { title?: Line; sections: Line[]; tasks: Task[] }
+
+const GANTT_TAGS = new Set(["active", "done", "crit", "milestone"]);
+const GANTT_SETTING = /^(title|dateFormat|axisFormat|tickInterval|excludes|includes|todayMarker|weekday|weekend|inclusiveEndDates|topAxis|displayMode|click|accTitle|accDescr|section)\b/;
+
+function readGantt(body: Line[]): Gantt {
+  const g: Gantt = { sections: [], tasks: [] };
+  let auto = 0;
+  for (const line of body.slice(1)) {
+    const t = line.text;
+    if (/^title\s/.test(t)) g.title = line;
+    else if (/^section\s/.test(t)) g.sections.push(line);
+    else if (!GANTT_SETTING.test(t)) {
+      const m = /^([^:]+?)\s*:\s*(.*)$/.exec(t);
+      if (!m) continue;
+      const items = m[2].split(",").map((s) => s.trim());
+      const tags: string[] = [];
+      while (items.length > 1 && GANTT_TAGS.has(items[0])) tags.push(items.shift()!);
+      // Mermaid reads one item as the end, two as start and end, three as id, start and end;
+      // tasks without an id are drawn as task1, task2...
+      const known = items.length >= 1 && items.length <= 3 && items.every(Boolean);
+      g.tasks.push({
+        line, name: m[1], tags, known,
+        id: items.length >= 3 ? items[0] : undefined,
+        start: items.length >= 2 ? items[items.length - 2] : undefined,
+        end: items[items.length - 1] ?? "",
+        drawnId: items.length >= 3 ? items[0] : `task${++auto}`,
+      });
+    }
+  }
+  return g;
+}
+
+const yesNo = (yes: string): [string, string][] => [["", "No"], [yes, "Yes"]];
+
+function ganttPart(g: Gantt, id: string): ChartPart | null {
+  if (id === "title") return { title: "Title", fields: [field("text", "Title", afterKeyword(g.title))] };
+  let m = /^section:(\d+)$/.exec(id);
+  const section = m ? g.sections[Number(m[1])] : undefined;
+  if (section) return { title: "Section", fields: [field("text", "Name", afterKeyword(section))] };
+  m = /^task:(\d+)$/.exec(id);
+  const t = m ? g.tasks[Number(m[1])] : undefined;
+  if (!t?.known) return null;
+  const has = (tag: string) => (t.tags.includes(tag) ? tag : "");
+  return {
+    title: `Task "${t.name}"`,
+    fields: [
+      field("name", "Name", t.name),
+      field("status", "Status", has("done") || has("active"), { kind: "choice", options: [["", "To do"], ["active", "In progress"], ["done", "Done"]] }),
+      field("crit", "Critical", has("crit"), { kind: "choice", options: yesNo("crit") }),
+      field("milestone", "Milestone", has("milestone"), { kind: "choice", options: yesNo("milestone") }),
+      field("start", "Start", t.start ?? ""),
+      field("end", "End", t.end),
+    ],
+  };
+}
+
+function setGantt(code: string, id: string, key: string, value: string | null): string | null {
+  const { lines, body } = statements(code);
+  const g = readGantt(body);
+  const text = oneLine(value ?? "");
+  if (id === "title") {
+    if (g.title && !text) lines.splice(g.title.i, 1);
+    else if (g.title) put(lines, g.title, `title ${text}`);
+    else if (text) insertAfterHeader(lines, body, `title ${text}`);
+    return lines.join("\n");
+  }
+  let m = /^section:(\d+)$/.exec(id);
+  if (m) {
+    const section = g.sections[Number(m[1])];
+    if (!section || !text) return null;
+    put(lines, section, `section ${text}`);
+    return lines.join("\n");
+  }
+  m = /^task:(\d+)$/.exec(id);
+  const t = m ? g.tasks[Number(m[1])] : undefined;
+  if (!t?.known) return null;
+  let { name, tags, start, end } = t;
+  const toggle = (tag: string, on: boolean) => { tags = [...tags.filter((x) => x !== tag), ...(on ? [tag] : [])]; };
+  // A comma would start a new item, a colon a new name.
+  if (/[,]/.test(text) || (key === "name" && /:/.test(text))) return null;
+  if (key === "name") { if (!text) return null; name = text; }
+  else if (key === "status") { toggle("active", value === "active"); toggle("done", value === "done"); }
+  else if (key === "crit" || key === "milestone") toggle(key, !!value);
+  else if (key === "start") {
+    if (!text && t.id) return null; // with an id, Mermaid needs all three
+    start = text || undefined;
+  } else if (key === "end") { if (!text) return null; end = text; }
+  else return null;
+  put(lines, t.line, `${name} : ${[...tags, ...(t.id ? [t.id] : []), ...(start ? [start] : []), end].join(", ")}`);
+  return lines.join("\n");
+}
+
 // ---- What the diagram view uses
 
 /** The fields of one part of a chart, or null if there is no such part. */
@@ -423,6 +701,9 @@ export function chartPart(code: string, id: string): ChartPart | null {
     case "quadrant": return quadrantPart(code, readQuadrant(body), id);
     case "xy": return xyPart(code, readXy(body), id);
     case "pie": return piePart(code, body, readPie(body), id);
+    case "radar": return radarPart(code, readRadar(body), id);
+    case "treemap": return treemapPart(readTreemap(body), id);
+    case "gantt": return ganttPart(readGantt(body), id);
     default: return null;
   }
 }
@@ -436,6 +717,9 @@ export function setChartField(code: string, id: string, key: string, value: stri
     case "quadrant": return setQuadrant(code, id, key, value);
     case "xy": return setXy(code, id, key, value, ctx);
     case "pie": return setPie(code, id, key, value);
+    case "radar": return setRadar(code, id, key, value);
+    case "treemap": return setTreemap(code, id, key, value);
+    case "gantt": return setGantt(code, id, key, value);
     default: return null;
   }
 }
@@ -447,6 +731,9 @@ export function chartShape(code: string): string {
     case "quadrant": return `points ${readQuadrant(body).points.length}`;
     case "xy": return `series ${readXy(body).series.map((s) => s.kind).join(",")}`;
     case "pie": return `slices ${readPie(body).slices.length}`;
+    case "radar": { const r = readRadar(body); return `axes ${r.axes.length} curves ${r.curves.length}`; }
+    case "treemap": return `nodes ${readTreemap(body).length}`;
+    case "gantt": { const g = readGantt(body); return `tasks ${g.tasks.length} sections ${g.sections.length}`; }
     default: return "";
   }
 }
@@ -519,5 +806,53 @@ export function markChart(code: string, out: Element): void {
       const els = out.querySelectorAll(selector);
       if (els.length === drawn.length) els.forEach((el, j) => mark(el, `slice:${drawn[j]}`, `Slice ${labels[drawn[j]]}`));
     }
+  } else if (type === "radar") {
+    const r = readRadar(body);
+    if (r.title) mark(out.querySelector("text.radarTitle"), "title", "Title");
+    const labels = out.querySelectorAll("text.radarAxisLabel");
+    if (labels.length === r.axes.length) labels.forEach((t, i) => mark(t, `axis:${i}`, `Axis ${radarName(r.axes[i])}`));
+    // Curves and their legend entries are numbered in their classes, in the order written.
+    const curveOf = (el: Element, name: string) => Number(new RegExp(`\\b${name}-(\\d+)\\b`).exec(el.getAttribute("class") ?? "")?.[1] ?? NaN);
+    out.querySelectorAll("path").forEach((p) => {
+      const k = curveOf(p, "radarCurve");
+      if (k < r.curves.length) mark(p, `curve:${k}`, `Curve ${radarName(r.curves[k])}`);
+    });
+    out.querySelectorAll("rect").forEach((box) => {
+      const k = curveOf(box, "radarLegendBox");
+      if (k < r.curves.length) mark(box.parentElement, `curve:${k}`, `Curve ${radarName(r.curves[k])}`);
+    });
+    // The rings set the scale; one of them is enough to reach by keyboard.
+    out.querySelectorAll(".radarGraticule").forEach((ring, j) => {
+      mark(ring, "scale", "Scale");
+      if (j) ring.removeAttribute("tabindex");
+    });
+  } else if (type === "treemap") {
+    const nodes = readTreemap(body);
+    // Boxes are drawn largest first, so they are found by name; a name cut short to fit ends in "…".
+    const find = (name: string, leaf: boolean) => {
+      const kind = nodes.map((n, i) => ({ n, i })).filter(({ n }) => (n.value !== undefined) === leaf);
+      const exact = kind.filter(({ n }) => n.name === name);
+      if (exact.length) return exact.length === 1 ? exact[0].i : -1;
+      const cut = /^(.*?)(?:…|\.\.\.)$/.exec(name)?.[1];
+      const loose = cut ? kind.filter(({ n }) => n.name.startsWith(cut)) : [];
+      return loose.length === 1 ? loose[0].i : -1;
+    };
+    const tag = (g: Element, label: string | null | undefined, leaf: boolean) => {
+      const i = label ? find(label, leaf) : -1;
+      if (i >= 0) mark(g, `node:${i}`, `${leaf ? "Box" : "Group"} ${nodes[i].name}`);
+    };
+    out.querySelectorAll("g.treemapSection").forEach((g) => tag(g, g.querySelector(".treemapSectionLabel")?.textContent, false));
+    out.querySelectorAll("g.treemapLeafGroup").forEach((g) => tag(g, g.querySelector(".treemapLabel")?.textContent, true));
+  } else if (type === "gantt") {
+    const g = readGantt(body);
+    if (g.title) mark(out.querySelector("text.titleText"), "title", "Title");
+    const titles = out.querySelectorAll("text.sectionTitle");
+    if (titles.length === g.sections.length) titles.forEach((t, i) => mark(t, `section:${i}`, `Section ${afterKeyword(g.sections[i])}`));
+    // Bars are drawn by date, each with its task's id after the diagram's own.
+    const byId = new Map(g.tasks.map((t, i) => [t.drawnId, i]));
+    out.querySelectorAll("rect.task, text[id$='-text']").forEach((el) => {
+      const i = byId.get(el.id.replace(/^mf-mmd-\d+-/, "").replace(/-text$/, ""));
+      if (i !== undefined && g.tasks[i].known) mark(el, `task:${i}`, `Task ${g.tasks[i].name}`);
+    });
   }
 }

@@ -62,6 +62,22 @@ export function createChartPalette(onSet: (id: string, key: string, value: strin
     return row;
   };
 
+  /** A list to pick from: applied as soon as it changes. */
+  const choice = (f: ChartField) => {
+    const row = document.createElement("label");
+    row.className = "dp-row dp-field";
+    const name = document.createElement("span");
+    name.className = "dp-label";
+    name.textContent = f.label;
+    const select = document.createElement("select");
+    select.dataset.key = f.key;
+    select.append(...(f.options ?? []).map(([value, text]) => new Option(text, value)));
+    select.value = f.value;
+    select.addEventListener("change", () => { if (openId) onSet(openId, f.key, select.value); });
+    row.append(name, select);
+    return row;
+  };
+
   const swatches = (f: ChartField) => {
     const row = document.createElement("div");
     row.className = "dp-row";
@@ -126,7 +142,7 @@ export function createChartPalette(onSet: (id: string, key: string, value: strin
       openId = id;
       el.setAttribute("aria-label", part.title);
       head.textContent = part.title;
-      rows.replaceChildren(...part.fields.map((f) => (f.kind === "colour" ? swatches(f) : box(f))));
+      rows.replaceChildren(...part.fields.map((f) => (f.kind === "colour" ? swatches(f) : f.kind === "choice" ? choice(f) : box(f))));
       showColours(part);
       el.hidden = false;
       // Inside the diagram box, as the shape picker is.
@@ -143,6 +159,10 @@ export function createChartPalette(onSet: (id: string, key: string, value: strin
         if (b && (document.activeElement !== b.input || b.input.value === b.shown)) { b.input.value = f.value; b.shown = f.value; }
       }
       showColours(part);
+      for (const f of part.fields) {
+        const select = f.kind === "choice" ? rows.querySelector<HTMLSelectElement>(`select[data-key="${f.key}"]`) : null;
+        if (select) select.value = f.value;
+      }
     },
     focusFirst() {
       const first = boxes[0]?.input;
