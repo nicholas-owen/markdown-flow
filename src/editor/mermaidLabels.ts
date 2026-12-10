@@ -5,6 +5,7 @@
  */
 import { put, statements, type ChartField, type ChartPart } from "./mermaidCharts";
 import { getThemeVariable, setThemeVariable } from "./mermaidInit";
+import { readCss, writeCss } from "./mermaidSequenceStyle";
 import { textColorFor } from "./mermaidStyle";
 
 export type LabelType = "timeline" | "kanban" | "journey" | "treeview" | "fishbone" | "architecture" | "mindmap" | "git" | "sankey";
@@ -69,19 +70,29 @@ function pieces(t: string): { from: number; to: number; value: string }[] {
 
 // ---- Timeline: title, sections, and periods with their events ("2025 : Idea : Sketch").
 
-function readTimeline(body: Line[]): Item[] {
+function readTimeline(code: string, body: Line[]): Item[] {
   const items: Item[] = [];
+  // Sections take the colours; without sections, each period has its own.
+  const bySection = body.some((l) => /^section\s/.test(l.text));
   let sections = 0, periods = 0, events = 0;
   for (const line of body.slice(1)) {
     const t = line.text;
     if (/^title\s/.test(t)) items.push(afterKeyword(line, "title", "Title"));
-    else if (/^section\s/.test(t)) { const s = afterKeyword(line, `section:${sections++}`, "Section", noColon); s.heading = `Section "${s.text}"`; items.push(s); }
+    else if (/^section\s/.test(t)) {
+      const s = afterKeyword(line, `section:${sections}`, "Section", noColon);
+      s.heading = `Section "${s.text}"`;
+      if (sections < 12) s.fields.push(timelineColour(code, sections));
+      sections++;
+      items.push(s);
+    }
     else if (/^acc(Title|Descr)\b/.test(t)) continue;
     else {
       pieces(t).forEach((p, n) => {
         if (n === 0 && !p.value) return; // a line of more events for the period above
+        const fields = [text("text", "Text", p.value, spot(line, p.from, p.to, noColon))];
+        if (n === 0 && !bySection && periods < 12) fields.push(timelineColour(code, periods));
         const id = n === 0 ? `period:${periods++}` : `event:${events++}`;
-        items.push({ id, heading: `${n === 0 ? "Period" : "Event"} "${p.value}"`, text: p.value, fields: [text("text", "Text", p.value, spot(line, p.from, p.to, noColon))] });
+        items.push({ id, heading: `${n === 0 ? "Period" : "Event"} "${p.value}"`, text: p.value, fields });
       });
     }
   }
@@ -110,7 +121,60 @@ const writeMeta = (meta: [string, string][]) => {
   return kept.length ? `@{ ${kept.map(([k, v]) => `${k}: '${v.replace(/'/g, "")}'`).join(", ")} }` : "";
 };
 
-function readKanban(body: Line[]): Item[] {
+/**
+ * A theme colour, with readable text to go on it, set in the diagram's own init line.
+ * Mermaid has no statement for these colours.
+ */
+function themeColour(code: string, key: string, labelKey: string): Field {
+  return {
+    key: "colour", label: "Colour", kind: "colour", value: getThemeVariable(code, [key]) ?? "", swatches: "fill",
+    set: (lines, v) => {
+      let next = setThemeVariable(lines.join("\n"), [key], v || null);
+      if (next !== null) next = setThemeVariable(next, [labelKey], v ? textColorFor(v) : null);
+      if (next === null) return false;
+      lines.splice(0, lines.length, ...next.split("\n"));
+      return true;
+    },
+  };
+}
+
+/**
+ * A colour as CSS rules in the front matter, for the parts under one class `prefix`: `shapes`
+ * are filled, and `text` gets a readable colour (by `textProp`, "fill" for SVG text). Used where
+ * Mermaid's own theme colours are lightened, darkened or share one text colour, so a dark
+ * colour would get dark text.
+ */
+function cssColour(code: string, prefix: string, shapes: string[], text: string, textProp: "fill" | "color"): Field {
+  const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const mine = new RegExp(`${esc(prefix)} [^{}]*\\{[^{}]*\\}\\s*`, "g");
+  const value = new RegExp(`${esc(prefix)} ${esc(shapes[0])}[^{]*\\{ fill: (#[0-9a-fA-F]{3,8})`).exec(readCss(code) ?? "")?.[1] ?? "";
+  return {
+    key: "colour", label: "Colour", kind: "colour", value, swatches: "fill",
+    set: (lines, v) => {
+      const now = lines.join("\n");
+      const css = readCss(now);
+      if (css === null || v && !/^#[0-9a-fA-F]{3,8}$/.test(v)) return false;
+      const rules = v
+        ? `${shapes.map((s) => `${prefix} ${s}`).join(", ")} { fill: ${v} !important; stroke: ${v} !important; } ${prefix} ${text} { ${textProp}: ${textColorFor(v)} !important; }`
+        : "";
+      const next = writeCss(now, `${css.replace(mine, "").trim()} ${rules}`.trim());
+      lines.splice(0, lines.length, ...next.split("\n"));
+      return true;
+    },
+  };
+}
+
+/** A kanban column's colour. Mermaid numbers columns from 1. */
+const columnColour = (code: string, n: number) => cssColour(code, `.section-${n + 1}`, ["rect"], ".cluster-label", "color");
+
+/**
+ * A timeline section's colour (or a period's, in a timeline without sections), with its
+ * periods and events. Mermaid numbers them from -1, and reuses its 12 colours after that.
+ */
+const timelineColour = (code: string, n: number) =>
+  cssColour(code, `.timeline-node.section-${n - 1}`, ["rect", "path", "circle"], "text", "fill");
+
+function readKanban(code: string, body: Line[]): Item[] {
   const items: Item[] = [];
   const columnIndent = body[1]?.indent.length ?? 0;
   let columns = 0, cards = 0;
@@ -123,6 +187,7 @@ function readKanban(body: Line[]): Item[] {
     const format = (v: string) => (!oneLine(v) ? null : /[[\]"]/.test(v) || /^\s|\s$/.test(v) ? `"${oneLine(v).replace(/"/g, "'")}"` : oneLine(v));
     const fields = [text("text", "Text", value, spot(line, from, to, format))];
     if (line.indent.length <= columnIndent) {
+      fields.push(columnColour(code, columns));
       items.push({ id: `column:${columns++}`, heading: `Column "${value}"`, text: value, fields });
       continue;
     }
@@ -329,16 +394,7 @@ function readGit(code: string, body: Line[]): Item[] {
     }));
     if (!ordered) {
       const k = n % 8;
-      fields.push({
-        key: "colour", label: "Colour", kind: "colour", value: getThemeVariable(code, [`git${k}`]) ?? "", swatches: "fill",
-        set: (lines, v) => {
-          let next = setThemeVariable(lines.join("\n"), [`git${k}`], v || null);
-          if (next !== null) next = setThemeVariable(next, [`gitBranchLabel${k}`], v ? textColorFor(v) : null);
-          if (next === null) return false;
-          lines.splice(0, lines.length, ...next.split("\n"));
-          return true;
-        },
-      });
+      fields.push(themeColour(code, `git${k}`, `gitBranchLabel${k}`));
     }
     items.push({ id: `branch:${n}`, heading: `Branch "${name}"`, text: name, fields });
   });
@@ -405,8 +461,8 @@ function readSankey(body: Line[]): Item[] {
 function read(code: string): Item[] {
   const { body } = statements(code);
   switch (labelType(body[0]?.text ?? "")) {
-    case "timeline": return readTimeline(body);
-    case "kanban": return readKanban(body);
+    case "timeline": return readTimeline(code, body);
+    case "kanban": return readKanban(code, body);
     case "journey": return readJourney(body);
     case "treeview": return readLines(body, () => "Item", false);
     case "fishbone": return readLines(body, (n) => (n === 0 ? "Problem" : "Cause"), false);

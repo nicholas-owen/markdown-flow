@@ -28,6 +28,24 @@ describe("timeline", () => {
     expect(set(tl, "event:0", "text", "a: b")).toBeNull();
     expect(set(tl, "event:0", "text", "  ")).toBeNull();
   });
+
+  it("colours a section, numbered from -1 as Mermaid does, and leaves its periods to it", () => {
+    const blue = set(tl, "section:0", "colour", "#1864ab")!;
+    expect(blue).toContain(".timeline-node.section--1 rect, .timeline-node.section--1 path, .timeline-node.section--1 circle { fill: #1864ab !important;");
+    expect(blue).toContain(".timeline-node.section--1 text { fill: #ffffff !important; }");
+    expect(values(blue, "section:0").colour).toBe("#1864ab");
+    expect(chartPart(tl, "period:0")?.fields.map((f) => f.key)).toEqual(["text"]);
+    expect(set(blue, "section:0", "colour", "")).toBe(tl);
+  });
+
+  it("colours each period when there are no sections", () => {
+    const plain = "timeline\n    2025 : Idea\n    2026 : Release";
+    const red = set(plain, "period:1", "colour", "#c92a2a")!;
+    expect(red).toContain(".timeline-node.section-0 text { fill: #ffffff !important; }");
+    expect(values(red, "period:1").colour).toBe("#c92a2a");
+    expect(values(red, "period:0").colour).toBe("");
+    expect(chartPart(plain, "event:0")?.fields.map((f) => f.key)).toEqual(["text"]);
+  });
 });
 
 describe("kanban", () => {
@@ -36,13 +54,29 @@ describe("kanban", () => {
   it("reads columns, cards and their settings", () => {
     expect(chartShape(kb)).toBe("column,card,card,column,card");
     expect(values(kb, "card:1")).toEqual({ text: "Plan", assigned: "Me", priority: "High", ticket: "" });
-    expect(values(kb, "column:1")).toEqual({ text: "Done" });
+    expect(values(kb, "column:1")).toEqual({ text: "Done", colour: "" });
   });
 
   it("writes text, quoting brackets", () => {
     expect(set(kb, "card:0", "text", "Write [v2]")).toContain('        t1["Write [v2]"]\n');
     expect(set(kb, "card:2", "text", "Release")).toContain("        [Release]");
     expect(set(kb, "column:0", "text", "Later")).toContain("    todo[Later]\n");
+  });
+
+  it("colours a column, with readable title text, in the front matter's CSS", () => {
+    const blue = set(kb, "column:0", "colour", "#1864ab")!;
+    expect(blue.split("\n").slice(0, 3)).toEqual([
+      "---", "config:",
+      '  themeCSS: ".section-1 rect { fill: #1864ab !important; stroke: #1864ab !important; } .section-1 .cluster-label { color: #ffffff !important; }"',
+    ]);
+    expect(values(blue, "column:0").colour).toBe("#1864ab");
+    expect(values(blue, "column:1").colour).toBe("");
+    const both = set(blue, "column:1", "colour", "#ffe3e3")!;
+    expect(both).toContain(".section-2 .cluster-label { color: #1a1b25 !important; }");
+    const changed = set(both, "column:0", "colour", "#2b8a3e")!;
+    expect(changed.match(/\.section-1 rect/g)).toHaveLength(1);
+    expect(set(set(both, "column:0", "colour", "")!, "column:1", "colour", "")).toBe(kb);
+    expect(chartPart(kb, "card:0")?.fields.map((f) => f.key)).not.toContain("colour");
   });
 
   it("writes settings straight after the bracket, and drops them when cleared", () => {

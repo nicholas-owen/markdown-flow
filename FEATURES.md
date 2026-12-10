@@ -66,8 +66,8 @@ Click a part of a diagram in the Visual view (a shape, connector, slice, bar, ta
 | Radar | Title, axis labels, curve names, values and colours, the scale |
 | Treemap | Names, values and colours |
 | Gantt | Title, section names; task names, start, end, status, critical and milestone |
-| Timeline | Title, sections, periods and events |
-| Kanban | Column and card text; a card's assignee, priority and ticket |
+| Timeline | Title, sections, periods and events; section colours (or period colours when there are no sections) |
+| Kanban | Column and card text, column colours; a card's assignee, priority and ticket. Mermaid has no way to colour a single card |
 | User journey | Title, sections; task names, scores (1 to 5) and people |
 | Mind map | Node text and shape |
 | Git | Commit ID, tag and type; branch names and colours |
@@ -78,7 +78,7 @@ Click a part of a diagram in the Visual view (a shape, connector, slice, bar, ta
 
 - **Every change is saved in the diagram's own code**, so it looks the same in other viewers and in exports. Each change is drawn before it is kept: if Mermaid could not draw it, a message says so and the code is left as it was.
 - **Names used on several lines** are changed on every one: a git branch, a commit ID that a cherry-pick names, a Sankey node. Boxes in state, class, entity relationship and use case diagrams keep their name in the code and get new display text, so nothing else needs to change.
-- **Colours Mermaid has no statement for**, such as chart, slice and git branch colours, are saved in an `%%{init}%%` line at the top of the diagram. Sequence colours are saved as a style rule there, which some viewers ignore.
+- **Colours Mermaid has no statement for**, such as chart, slice and git branch colours, are saved in an `%%{init}%%` line at the top of the diagram. Sequence, kanban column and timeline colours are saved as a style rule at the top of the diagram, which some viewers ignore.
 
 **Your own colours.** Colours and themes in a diagram's front matter (`config:` then `themeVariables:` or `theme:`) are used as written, over the app's own. A diagram with a theme of its own keeps it in both light and dark mode.
 
