@@ -35,7 +35,6 @@
     "@lezer/highlight": "^1.2.5",
     "@mermaid-js/layout-elk": "^1.0.2",
     "@milkdown/kit": "^7.24.0",
-    "@milkdown/plugin-math": "^7.5.9",
     "@tauri-apps/api": "^2.0.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-fs": "^2.8.0",

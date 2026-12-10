@@ -5,6 +5,8 @@ import { LOCKED_SETTINGS, MERMAID_SETTINGS, loadMermaid } from "../src/export/re
 import { mermaidBlocksToDiagrams } from "../src/editor/diagramNode";
 
 describe("Mermaid is set up securely, once", () => {
+  // Loads all of Mermaid. On the first run after a package change nothing is cached, and that
+  // took over the default 5 s on a busy machine, so this test has longer.
   it("draws in strict mode, with the sanitiser settings out of a diagram's reach", async () => {
     const mermaid = await loadMermaid();
     const config = mermaid.mermaidAPI.getConfig();
@@ -12,7 +14,7 @@ describe("Mermaid is set up securely, once", () => {
     expect(config.startOnLoad).toBe(false);
     expect(config.secure).toEqual(expect.arrayContaining(["securityLevel", "secure", "dompurifyConfig", "maxTextSize"]));
     expect(config.maxTextSize).toBe(MERMAID_SETTINGS.maxTextSize);
-  });
+  }, 30_000);
 
   it("locks at least everything Mermaid itself locks", () => {
     for (const k of ["secure", "securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "maxEdges"]) {

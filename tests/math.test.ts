@@ -69,3 +69,44 @@ describe("math in the visual editor", () => {
     expect(html).toContain("costs $5 and $10 today");
   });
 });
+
+describe("dollar signs written back from the visual editor", () => {
+  /** Writes the note, then reads what was written and writes it again: it must not change. */
+  async function stable(src: string) {
+    const first = await roundTrip(src);
+    const second = await roundTrip(first.out);
+    expect(second.out).toBe(first.out);
+    return first;
+  }
+
+  it("leaves prices as they were typed, not as \\$5", async () => {
+    for (const src of [
+      "Maths $x^2$ here.\n\nIt costs $5 and $10 today.\n",
+      "Maths $x^2$ here.\n\nIt costs $5 and **cheap**.\n",
+      "Maths $x^2$ here.\n\n# Prices from $5\n",
+      "Maths $x^2$ here.\n\n| Item | Cost |\n| ---- | ---- |\n| Tea  | $2   |\n",
+      "Maths $x^2$ here.\n\nPrices in $\n",
+    ]) {
+      expect((await stable(src)).out).toBe(src);
+    }
+  });
+
+  it("escapes a dollar that could pair with another one", async () => {
+    // A formula in the same paragraph: a bare $ before it would join up with its first $.
+    const withMath = await stable("Maths $x$ costs $5 today.\n");
+    expect(withMath.out).toBe("Maths $x$ costs \\$5 today.\n");
+    // Dollars on both sides of emphasis would be read as one formula, losing the emphasis.
+    const split = await stable("Costs \\$5 *and* \\$10.\n");
+    expect(split.out).toBe("Costs \\$5 *and* \\$10.\n");
+    expect((await roundTrip(split.out)).html).toContain("<em>");
+    // No space just inside the pair, so this is a formula: the source said "$5,$" as text.
+    expect((await stable("Pay \\$5,\\$10 now.\n")).out).toBe("Pay \\$5,\\$10 now.\n");
+    // $$ can start a formula block.
+    expect((await stable("Maths $x$.\n\nCosts $$5.\n")).out).toBe("Maths $x$.\n\nCosts \\$\\$5.\n");
+  });
+
+  it("writes a typed \\$5 as $5 when that reads back the same", async () => {
+    // The editor keeps the text "$5", not how it was typed; both read as plain "$5".
+    expect((await stable("Maths $x$.\n\nIt costs \\$5 today.\n")).out).toBe("Maths $x$.\n\nIt costs $5 today.\n");
+  });
+});
