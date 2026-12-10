@@ -585,8 +585,8 @@ html[data-focus="on"] .fx-canvas, html[data-focus="on"] .block-hl { display: non
 .diagram-hint[hidden] { display: none; }
 .diagram-out.connecting g.node, .diagram-out.connecting g.cluster.stylable { cursor: crosshair; }
 .diagram-out.connecting path.link-hit { pointer-events: none; }
-.dp-text input { flex: 1; min-width: 0; width: 150px; height: 24px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-sunken); color: var(--text); font: 12px var(--font-ui); }
-.dp-text input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dp-text input, .dp-field input { flex: 1; min-width: 0; width: 150px; height: 24px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-sunken); color: var(--text); font: 12px var(--font-ui); }
+.dp-text input:focus-visible, .dp-field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .dp-text { align-items: center; }
 .diagram-palette[data-kind="shape"] .dp-text { display: none; }
 .diagram-label-input { position: absolute; z-index: 7; height: 30px; box-sizing: border-box; padding: 0 8px; text-align: center; border: 2px solid var(--accent); border-radius: 8px; background: var(--surface); color: var(--text); font: 13px var(--font-ui); box-shadow: var(--shadow-pop); }
@@ -622,6 +622,12 @@ html[data-focus="on"] .fx-canvas, html[data-focus="on"] .block-hl { display: non
 .dp-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .diagram-palette { position: absolute; z-index: 6; display: grid; gap: 6px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-pop); }
 .diagram-palette[hidden] { display: none; }
+/* Quadrant, XY and pie charts: each part that can be changed is tagged data-chart. */
+.diagram-out [data-chart] { cursor: pointer; outline: none; user-select: none; }
+.diagram-out [data-chart]:hover, .diagram-out [data-chart]:focus-visible { filter: drop-shadow(0 0 3px var(--accent)); }
+.dp-head { max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px var(--font-ui); color: var(--text); }
+.dp-fields { display: grid; gap: 6px; }
+.dp-field { align-items: center; }
 .dp-row { display: flex; align-items: flex-start; gap: 8px; }
 .dp-grid { display: grid; grid-template-columns: repeat(7, 18px); gap: 5px; }
 .dp-label { width: 48px; line-height: 18px; font-size: 11px; color: var(--text-muted); text-align: left; }

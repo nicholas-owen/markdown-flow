@@ -3,12 +3,12 @@ import type { NodeStyle, StyleChange } from "./mermaidStyle";
 import { SHAPE_KINDS, ShapeKey } from "./mermaidText";
 
 // Three shades of each hue (pale, bright, deep). Label text turns dark or white to match.
-const FILLS = [
+export const FILLS = [
   "#ffe3e3", "#ffe8cc", "#fff3bf", "#d3f9d8", "#d0ebff", "#e5dbff", "#e9ecef",
   "#ff8787", "#ffa94d", "#ffd43b", "#69db7c", "#4dabf7", "#9775fa", "#adb5bd",
   "#c92a2a", "#d9480f", "#a85d00", "#2b8a3e", "#1864ab", "#5f3dc4", "#343a40",
 ];
-const OUTLINES = ["#e03131", "#e8590c", "#f08c00", "#2f9e44", "#1971c2", "#7048e8", "#495057"];
+export const OUTLINES = ["#e03131", "#e8590c", "#f08c00", "#2f9e44", "#1971c2", "#7048e8", "#495057"];
 
 export type Kind = "shape" | "group" | "link";
 /**
@@ -218,7 +218,8 @@ export function createNodePalette(
 
   const onDown = (e: MouseEvent) => {
     const t = e.target as Element;
-    if (!el.contains(t) && !t.closest?.(".diagram-out g.node, .diagram-out g.cluster, .diagram-out [data-link]")) close();
+    // Only shapes of this same diagram keep it open: another diagram's shape opens that one's picker.
+    if (!el.contains(t) && !(el.parentElement?.contains(t) && t.closest?.(".diagram-out g.node, .diagram-out g.cluster, .diagram-out [data-link]"))) close();
   };
 
   const close = () => {

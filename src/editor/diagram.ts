@@ -3,13 +3,15 @@ import { $view } from "@milkdown/kit/utils";
 import { diagram, diagramSchema } from "./diagramNode";
 import { getDiagramLayout } from "./diagramLayout";
 import { exportSvg } from "../export/diagramFile";
-import { flowchartEdgeIds, flowchartEdges, flowchartGroups, renderMermaid } from "../export/renderDiagram";
+import { flowchartEdgeIds, flowchartEdges, flowchartGroups, renderMermaid, xySeriesColours } from "../export/renderDiagram";
 import { getShape, getShapeText, setShape, setShapeText } from "./mermaidText";
 import type { ShapeKey } from "./mermaidText";
 import { createGroup, getGroupTitle, removeGroup, setGroupTitle } from "./mermaidGroups";
 import { addLink, deleteLink, getLinkText, setLinkText } from "./mermaidLinks";
 import { getLinkStyle, getNodeStyle, isFlowLike, isSwimlane, nodeIdFromElementId, setLinkStyle, setNodeStyle, subgraphIdFromElementId, subgraphIds, type StyleChange } from "./mermaidStyle";
 import { createNodePalette } from "./nodePalette";
+import { createChartPalette } from "./chartPalette";
+import { chartPart, chartShape, chartType, markChart, setChartField } from "./mermaidCharts";
 import { addRelation, arrowChoices, deleteRelation, editType, getLabel, listLinks, setArrow, setLabel, setRelationText, swapEnds } from "./mermaidRelations";
 import { canColour, getActorStyle, setActorStyle } from "./mermaidSequenceStyle";
 import { boxName, c4Relations, colourType, getC4BoxStyle, getC4LinkStyle, labelInside, setC4BoxStyle, setC4LinkStyle, type ColourType } from "./mermaidColour";
@@ -317,7 +319,49 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
     },
   });
 
-  dom.append(bar, hint, picker, out, src, foot, err, palette.el);
+  // Quadrant, XY and pie charts: a clicked part offers its text, numbers and colours.
+  const charts = createChartPalette((id, key, value) => {
+    const seriesColours = xySeriesColours(document.documentElement.dataset.theme === "dark");
+    queue = queue.then(async () => {
+      const code: string = node.attrs.value ?? "";
+      const next = setChartField(code, id, key, value, { seriesColours });
+      if (next === code) return;
+      const f = next === null ? chartPart(code, id)?.fields.find((x) => x.key === key) : undefined;
+      if (f?.kind === "number") {
+        const range = f.min !== undefined && f.max !== undefined ? ` from ${f.min} to ${f.max}` : f.min !== undefined ? ` of ${f.min} or more` : "";
+        err.textContent = f.key === "min" || f.key === "max" ? "From and To must be numbers. Clear either one to remove the range." : `${f.label} must be a number${range}.`;
+        return;
+      }
+      if (next === null && f?.key === "label" && chartType(code) === "pie") { err.textContent = "Each slice needs a label of its own."; return; }
+      let ok = next !== null && chartShape(next) === chartShape(code);
+      if (ok) { try { await renderSvg(next!); } catch { ok = false; } }
+      if (!ok) { err.textContent = "That can't be set from here. Use Edit to change it in the code."; return; }
+      if (node.attrs.value !== code) return;
+      err.textContent = "";
+      setCode(next!);
+      const part = charts.openId === id ? chartPart(next!, id) : null;
+      if (part) charts.refresh(part);
+    });
+  });
+  const chartAt = (target: EventTarget | null) => {
+    const el = target instanceof Element ? target.closest("[data-chart]") : null;
+    return el && out.contains(el) && view.editable ? el : null;
+  };
+  const pickChart = (target: EventTarget | null, focus = false) => {
+    const el = chartAt(target);
+    const id = el?.getAttribute("data-chart");
+    const part = id ? chartPart(node.attrs.value ?? "", id) : null;
+    if (!el || !id || !part) return false;
+    palette.close();
+    err.textContent = "";
+    const box = el.getBoundingClientRect();
+    const frame = dom.getBoundingClientRect();
+    charts.open(id, part, { x: box.left - frame.left + box.width / 2, y: box.bottom - frame.top });
+    if (focus) charts.focusFirst();
+    return true;
+  };
+
+  dom.append(bar, hint, picker, out, src, foot, err, palette.el, charts.el);
 
   const shapeAt = (target: EventTarget | null) => {
     // A connector (its wide invisible hit line, or its label).
@@ -354,6 +398,7 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
       return true;
     }
     err.textContent = ""; // an earlier message no longer applies
+    charts.close();
     const box = hit.g.getBoundingClientRect();
     const frame = dom.getBoundingClientRect();
     const code: string = node.attrs.value ?? "";
@@ -418,14 +463,16 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
   });
   typing.addEventListener("blur", () => finishTyping(true));
 
-  out.addEventListener("dblclick", (e) => { if (startTyping(e.target)) e.preventDefault(); });
-  out.addEventListener("keydown", (e) => { if (e.key === "F2" && startTyping(e.target)) e.preventDefault(); });
-  out.addEventListener("click", (e) => { if (e.detail < 2) pickShape(e.target); });
+  // On a chart, double-click (or F2) opens the part's picker with the cursor in its first box.
+  out.addEventListener("dblclick", (e) => { if (pickChart(e.target, true) || startTyping(e.target)) e.preventDefault(); });
+  out.addEventListener("keydown", (e) => { if (e.key === "F2" && (pickChart(e.target, true) || startTyping(e.target))) e.preventDefault(); });
+  out.addEventListener("click", (e) => { if (e.detail < 2 && !pickChart(e.target)) pickShape(e.target); });
   out.addEventListener("keydown", (e) => {
-    if ((e.key === "Enter" || e.key === " ") && pickShape(e.target)) {
+    if ((e.key === "Enter" || e.key === " ") && pickChart(e.target, true)) e.preventDefault();
+    else if ((e.key === "Enter" || e.key === " ") && pickShape(e.target)) {
       e.preventDefault();
       palette.el.querySelector("button")?.focus();
-    } else if (e.key === "Escape") palette.close();
+    } else if (e.key === "Escape") { palette.close(); charts.close(); }
   });
 
   const asButton = (el: Element, label?: string) => {
@@ -539,6 +586,8 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
       // A swimlane's shapes, lanes and connectors were marked above, as a flowchart's are.
       if (type && type !== "swimlane") markColourable(type, code);
       else if (editType(code) === "sequence") markSequence(code);
+      else if (chartType(code)) markChart(code, out);
+      out.classList.toggle("chart", !!chartType(code));
       err.textContent = "";
       dom.classList.remove("bad");
     } catch (e) {
@@ -576,9 +625,9 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
     },
     selectNode() { dom.classList.add("selected"); },
     deselectNode() { dom.classList.remove("selected"); },
-    stopEvent: (e) => e.target instanceof Element && (!!e.target.closest(".diagram-bar, .diagram-foot, .diagram-src, .diagram-palette, .diagram-grouping, .diagram-label-input") || !!shapeAt(e.target)),
+    stopEvent: (e) => e.target instanceof Element && (!!e.target.closest(".diagram-bar, .diagram-foot, .diagram-src, .diagram-palette, .diagram-grouping, .diagram-label-input") || !!shapeAt(e.target) || !!chartAt(e.target)),
     ignoreMutation: () => true,
-    destroy() { token++; window.clearTimeout(timer); palette.close(); stopConnecting(); stopGrouping(); },
+    destroy() { token++; window.clearTimeout(timer); palette.close(); charts.close(); stopConnecting(); stopGrouping(); },
   };
 });
 
