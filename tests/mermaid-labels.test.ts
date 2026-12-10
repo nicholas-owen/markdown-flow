@@ -28,6 +28,24 @@ describe("timeline", () => {
     expect(set(tl, "event:0", "text", "a: b")).toBeNull();
     expect(set(tl, "event:0", "text", "  ")).toBeNull();
   });
+
+  it("colours a section, numbered from -1 as Mermaid does, and leaves its periods to it", () => {
+    const blue = set(tl, "section:0", "colour", "#1864ab")!;
+    expect(blue).toContain(".timeline-node.section--1 rect, .timeline-node.section--1 path, .timeline-node.section--1 circle { fill: #1864ab !important;");
+    expect(blue).toContain(".timeline-node.section--1 text { fill: #ffffff !important; }");
+    expect(values(blue, "section:0").colour).toBe("#1864ab");
+    expect(chartPart(tl, "period:0")?.fields.map((f) => f.key)).toEqual(["text"]);
+    expect(set(blue, "section:0", "colour", "")).toBe(tl);
+  });
+
+  it("colours each period when there are no sections", () => {
+    const plain = "timeline\n    2025 : Idea\n    2026 : Release";
+    const red = set(plain, "period:1", "colour", "#c92a2a")!;
+    expect(red).toContain(".timeline-node.section-0 text { fill: #ffffff !important; }");
+    expect(values(red, "period:1").colour).toBe("#c92a2a");
+    expect(values(red, "period:0").colour).toBe("");
+    expect(chartPart(plain, "event:0")?.fields.map((f) => f.key)).toEqual(["text"]);
+  });
 });
 
 describe("kanban", () => {
