@@ -610,6 +610,10 @@ html[data-focus="on"] .fx-canvas, html[data-focus="on"] .block-hl { display: non
 /* A swimlane's lanes are not made or removed by clicking: every shape is already in one. */
 .diagram-palette[data-lanes] .dp-action:is([data-label="Group…"], [data-label="Remove box"]) { display: none; }
 .dp-arrows:empty { display: none; }
+.dp-box-fields[hidden] { display: none; }
+.dp-box-fields .dp-label { width: 72px; }
+/* Requirement connectors: only their kind is changed. */
+.diagram-palette[data-mode="colour"][data-kind="link"] :is([data-row], .dp-border) { display: none; }
 .dp-arrows { display: grid; gap: 6px; }
 .dp-arrows .dp-label { width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diagram-out.connecting [data-box] { cursor: crosshair; }
