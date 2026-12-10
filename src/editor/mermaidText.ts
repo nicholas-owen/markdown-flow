@@ -81,6 +81,30 @@ export function setShapeText(code: string, id: string, text: string): string {
   return lines.join("\n");
 }
 
+/**
+ * A block diagram's text. Block labels are always quoted, and a block never given text gets
+ * brackets where it is first named, so no new block line is added.
+ */
+export function setBlockText(code: string, id: string, text: string): string {
+  const lines = code.split("\n");
+  const label = `"${text.replace(/\s+/g, " ").trim().replace(/"/g, "#quot;") || " "}"`;
+  const found = definitions(lines, id);
+  if (found.length) {
+    for (const d of found.reverse()) lines[d.line] = lines[d.line].slice(0, d.from) + label + lines[d.line].slice(d.to);
+    return lines.join("\n");
+  }
+  const bare = new RegExp(`(?<![\\p{L}\\p{N}_-])${escapeRe(id)}(?![\\p{L}\\p{N}_[({>])`, "u");
+  for (let i = 1; i < lines.length; i++) {
+    if (OTHER.test(lines[i])) continue;
+    const m = bare.exec(mask(lines[i]));
+    if (!m) continue;
+    const at = m.index + id.length;
+    lines[i] = `${lines[i].slice(0, at)}[${label}]${lines[i].slice(at)}`;
+    return lines.join("\n");
+  }
+  return code;
+}
+
 /** The shapes on offer, with the brackets Mermaid writes each one with. */
 export const SHAPE_KINDS = [
   { key: "rect", name: "Rectangle", open: "[", close: "]" },

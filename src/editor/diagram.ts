@@ -14,6 +14,7 @@ import { createChartPalette } from "./chartPalette";
 import { chartPart, chartShape, chartType, markChart, setChartField } from "./mermaidCharts";
 import { addRelation, arrowChoices, deleteRelation, editType, getLabel, listLinks, setArrow, setLabel, setRelationText, swapEnds } from "./mermaidRelations";
 import { canColour, getActorStyle, setActorStyle } from "./mermaidSequenceStyle";
+import { boxFields, requirementLinkCount, setBoxField } from "./mermaidBoxText";
 import { boxName, c4Relations, colourType, getC4BoxStyle, getC4LinkStyle, labelInside, setC4BoxStyle, setC4LinkStyle, type ColourType } from "./mermaidColour";
 import type { Node as PmNode } from "@milkdown/kit/prose/model";
 import type { EditorView, NodeView } from "@milkdown/kit/prose/view";
@@ -272,16 +273,32 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
     queue = queue.then(async () => {
       const code: string = node.attrs.value ?? "";
       const next = make(code);
-      if (next === code) return;
-      let ok = false;
-      try { ok = boxesIn(code, await renderSvg(code)) === boxesIn(next, await renderSvg(next)); } catch { ok = false; }
-      if (!ok) err.textContent = "That can't be changed from here. Use Edit to change it in the code.";
-      else if (node.attrs.value === code) {
-        err.textContent = "";
-        setCode(next);
-        if (id && palette.openId === id) palette.update(styleOf(next, id));
+      if (next !== code) {
+        let ok = false;
+        try { ok = boxesIn(code, await renderSvg(code)) === boxesIn(next, await renderSvg(next)); } catch { ok = false; }
+        if (!ok) err.textContent = "That can't be changed from here. Use Edit to change it in the code.";
+        else if (node.attrs.value === code) {
+          err.textContent = "";
+          setCode(next);
+          if (id && palette.openId === id) palette.update(styleOf(next, id));
+        }
       }
+      // A refused change puts the old text back in the picker.
+      if (id && palette.openId === id) palette.refreshFields();
     });
+  };
+  /** One field of a block, C4 or requirement box or connector, drawn before it is kept. */
+  const setField = (id: string, key: string, value: string) => apply((code) => {
+    const next = setBoxField(code, id, key, value);
+    if (next === null) err.textContent = "That can't be set from here. Use Edit to change it in the code.";
+    return next ?? code;
+  }, id);
+  /** The first field, when it is text: what double-click types onto. */
+  const firstText = (id: string) => {
+    const code: string = node.attrs.value ?? "";
+    if (isFlowLike(code) || editType(code)) return null;
+    const f = boxFields(code, id)[0];
+    return f?.kind === "text" ? f : null;
   };
   const recolour = (id: string, change: StyleChange) => apply((code) => {
     const n = linkNumber(id);
@@ -317,6 +334,8 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
       const type = editType(node.attrs.value ?? "");
       if (type) apply((code) => setArrow(type, code, linkNumber(id)!, which, value));
     },
+    fields: (id) => boxFields(node.attrs.value ?? "", id),
+    setField,
   });
 
   // Quadrant, XY and pie charts: a clicked part offers its text, numbers and colours.
@@ -425,6 +444,8 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
     typingFor = null;
     typing.hidden = true;
     if (!keep || typing.value === before) return;
+    const field = firstText(id);
+    if (field) { setField(id, field.key, typing.value); return; }
     const kind = kindOf(id);
     if (kind !== "shape" || !isFlowLike(node.attrs.value ?? "")) { rename(id, typing.value); return; }
     const code: string = node.attrs.value ?? "";
@@ -438,11 +459,12 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
   const startTyping = (target: EventTarget | null) => {
     const hit = shapeAt(target);
     const flowchart = isFlowLike(node.attrs.value ?? "");
-    if (!hit || connectFrom !== null || picked || !(flowchart || editType(node.attrs.value ?? ""))) return false;
+    const field = hit && firstText(hit.id);
+    if (!hit || connectFrom !== null || picked || !(flowchart || editType(node.attrs.value ?? "") || field)) return false;
     palette.close();
     typingFor = hit.id;
     const kind = kindOf(hit.id);
-    before = kind === "shape" && flowchart ? getShapeText(node.attrs.value ?? "", hit.id) : textOf(hit.id);
+    before = field ? field.value : kind === "shape" && flowchart ? getShapeText(node.attrs.value ?? "", hit.id) : textOf(hit.id);
     typing.value = before;
     typing.setAttribute("aria-label", kind === "link" ? "Connector text" : kind === "group" ? "Box title" : "Shape text");
     // Over the shape; for a box, over its title at the top.
@@ -524,6 +546,20 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
     });
   };
 
+  /** Requirement connectors are numbered at the end of their ids, in the order written. */
+  const markRequirementLinks = (code: string) => {
+    const numberOf = (el: Element) => Number(/-(\d+)$/.exec(el.id)?.[1]);
+    const lines = [...out.querySelectorAll("path.relationshipLine")].filter((p) => /-\d+$/.test(p.id))
+      .sort((a, b) => numberOf(a) - numberOf(b));
+    if (lines.length !== requirementLinkCount(code)) return; // written in a way not followed here
+    lines.forEach((line, n) => addHit(line, line.getAttribute("d") ?? "", n));
+    const ids = lines.map((l) => l.id.replace(/^mf-mmd-\d+-/, ""));
+    out.querySelectorAll("g.edgeLabel [data-id]").forEach((label) => {
+      const n = ids.indexOf(label.getAttribute("data-id") ?? "");
+      if (n >= 0) label.closest("g.edgeLabel")?.setAttribute("data-link", String(n));
+    });
+  };
+
   /** Makes the boxes of the other diagram types clickable, and the connectors that can be changed. */
   const markColourable = (type: ColourType, code: string) => {
     out.querySelectorAll("g.node, g.cluster").forEach((g) => {
@@ -533,6 +569,7 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
       asButton(g);
     });
     if (type === "state" || type === "class" || type === "er") markRelations(type, code);
+    if (type === "requirement") markRequirementLinks(code);
     if (type !== "c4") return;
     // C4 draws its connectors in the order written, each followed by its text.
     const lines = [...out.querySelectorAll<SVGElement>("line[marker-end], path[marker-end]")];

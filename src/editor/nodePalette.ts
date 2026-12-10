@@ -1,3 +1,4 @@
+import type { BoxField } from "./mermaidBoxText";
 import type { Choice } from "./mermaidRelations";
 import type { NodeStyle, StyleChange } from "./mermaidStyle";
 import { SHAPE_KINDS, ShapeKey } from "./mermaidText";
@@ -36,6 +37,8 @@ export interface NodePalette {
   /** `kind` decides what is offered: a shape, a box around shapes, or a connector (no fill). */
   open(id: string, style: NodeStyle, at: { x: number; y: number }, kind?: Kind, text?: string, mode?: Mode): void;
   update(current: NodeStyle): void;
+  /** Reads the open box's fields again, after a change was kept or refused. */
+  refreshFields(): void;
   close(): void;
   readonly openId: string | null;
 }
@@ -56,6 +59,9 @@ export function createNodePalette(
     /** The lists of arrow kinds for a connector, and picking from list number `which`. */
     choices: (id: string) => Choice[];
     choose: (id: string, which: number, value: string) => void;
+    /** Block, C4 and requirement text, and changing one field of it. */
+    fields?: (id: string) => BoxField[];
+    setField?: (id: string, key: string, value: string) => void;
   },
 ): NodePalette {
   const el = document.createElement("div");
@@ -149,6 +155,62 @@ export function createNodePalette(
   input.addEventListener("change", apply);
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); apply(); } });
 
+  // Block, C4 and requirement text: a row per field, each applied when it changes.
+  const fieldsBox = document.createElement("div");
+  fieldsBox.className = "dp-fields dp-box-fields";
+  fieldsBox.hidden = true;
+  interface FieldInput { key: string; input: HTMLInputElement | HTMLSelectElement; shown: string }
+  let fieldsFor: string | null = null;
+  let fieldInputs: FieldInput[] = [];
+  const applyField = (f: FieldInput) => {
+    if (fieldsFor === null || f.input.value === f.shown) return;
+    f.shown = f.input.value;
+    actions.setField?.(fieldsFor, f.key, f.input.value);
+  };
+  const flushFields = () => fieldInputs.forEach(applyField);
+  const showFields = (id: string) => {
+    const list = actions.fields?.(id) ?? [];
+    fieldsFor = list.length ? id : null;
+    fieldInputs = [];
+    fieldsBox.replaceChildren(...list.map((f) => {
+      const r = document.createElement("label");
+      r.className = "dp-row dp-field";
+      const name = document.createElement("span");
+      name.className = "dp-label";
+      name.textContent = f.label;
+      let input: HTMLInputElement | HTMLSelectElement;
+      if (f.kind === "choice") {
+        input = document.createElement("select");
+        input.append(...(f.options ?? []).map(([value, shown]) => new Option(shown, value)));
+      } else {
+        input = document.createElement("input");
+        input.type = "text";
+        input.placeholder = "None";
+        input.spellcheck = false;
+      }
+      input.value = f.value;
+      input.dataset.key = f.key;
+      const entry: FieldInput = { key: f.key, input, shown: f.value };
+      fieldInputs.push(entry);
+      input.addEventListener("change", () => applyField(entry));
+      input.addEventListener("keydown", (e) => {
+        if ((e as KeyboardEvent).key === "Enter" && input instanceof HTMLInputElement) { e.preventDefault(); applyField(entry); }
+      });
+      r.append(name, input);
+      return r;
+    }));
+    fieldsBox.hidden = !list.length;
+  };
+  const refreshFields = () => {
+    if (fieldsFor === null || openId !== fieldsFor) return;
+    const now = new Map((actions.fields?.(fieldsFor) ?? []).map((f) => [f.key, f.value]));
+    for (const f of fieldInputs) {
+      if (!now.has(f.key) || document.activeElement === f.input && f.input.value !== f.shown) continue;
+      f.shown = now.get(f.key)!;
+      f.input.value = f.shown;
+    }
+  };
+
   const arrows = document.createElement("div");
   arrows.className = "dp-arrows";
   const showChoices = (id: string) => {
@@ -202,7 +264,7 @@ export function createNodePalette(
   }
 
   el.append(
-    shapes, textRow, arrows, row("Fill", "fill", FILLS), row("Outline", "stroke", OUTLINES), border, row("Lifeline", "lifeline", OUTLINES), buttons,
+    shapes, textRow, fieldsBox, arrows, row("Fill", "fill", FILLS), row("Outline", "stroke", OUTLINES), border, row("Lifeline", "lifeline", OUTLINES), buttons,
   );
 
   const update = (next: NodeStyle) => {
@@ -224,22 +286,31 @@ export function createNodePalette(
 
   const close = () => {
     apply();
+    flushFields();
     el.hidden = true;
     openId = null;
     document.removeEventListener("mousedown", onDown, true);
   };
 
   el.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); input.value = shown; close(); }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      input.value = shown;
+      fieldInputs.forEach((f) => { f.input.value = f.shown; });
+      close();
+    }
   });
 
   return {
     el,
     update,
+    refreshFields,
     close,
     get openId() { return openId; },
     open(id, style, at, kind = "shape", text = "", mode = "full") {
       apply(); // anything typed for the previous connector
+      flushFields();
       textFor = kind === "shape" && mode === "full" ? null : id;
       textName.textContent = kind === "group" ? "Title" : "Text";
       shown = text;
@@ -248,6 +319,7 @@ export function createNodePalette(
       el.dataset.kind = kind;
       el.dataset.mode = mode;
       if (kind === "shape" && mode === "full") markShape(actions.shapeOf(id));
+      showFields(id);
       el.removeAttribute("data-er");
       if (kind === "link" && (mode === "edit" || mode === "sequence")) showChoices(id);
       else arrows.replaceChildren();
