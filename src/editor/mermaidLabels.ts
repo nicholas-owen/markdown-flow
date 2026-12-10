@@ -4,8 +4,10 @@
  * every field knows the spot in its line where its value is written.
  */
 import { put, statements, type ChartField, type ChartPart } from "./mermaidCharts";
+import { getThemeVariable, setThemeVariable } from "./mermaidInit";
+import { textColorFor } from "./mermaidStyle";
 
-export type LabelType = "timeline" | "kanban" | "journey" | "treeview" | "fishbone" | "architecture";
+export type LabelType = "timeline" | "kanban" | "journey" | "treeview" | "fishbone" | "architecture" | "mindmap" | "git" | "sankey";
 
 type Line = ReturnType<typeof statements>["body"][number];
 
@@ -17,6 +19,9 @@ export function labelType(head: string): LabelType | null {
   if (/^treeView(-beta)?\b/.test(head)) return "treeview";
   if (/^ishikawa(-beta)?\b/.test(head)) return "fishbone";
   if (/^architecture(-beta)?\b/.test(head)) return "architecture";
+  if (/^mindmap\b/.test(head)) return "mindmap";
+  if (/^gitGraph\b/.test(head)) return "git";
+  if (/^sankey(-beta)?\b/.test(head)) return "sankey";
   return null;
 }
 
@@ -215,6 +220,188 @@ function readArchitecture(body: Line[]): Item[] {
   return items;
 }
 
+// ---- Mindmap: one node per line, its shape set by the brackets round its text.
+
+const MIND_SHAPES: [string, string, string, string][] = [
+  ["circle", "Circle", "((", "))"], ["bang", "Bang", "))", "(("], ["hexagon", "Hexagon", "{{", "}}"],
+  ["square", "Square", "[", "]"], ["rounded", "Rounded", "(", ")"], ["cloud", "Cloud", ")", "("],
+];
+const MIND_CHOICES: [string, string][] = [["", "Plain"], ...MIND_SHAPES.map(([k, name]): [string, string] => [k, name])];
+
+/** A node line as its name (if any), shape and text. */
+function readMindNode(t: string): { name: string; shape: string; text: string } {
+  for (const [key, , open, close] of MIND_SHAPES) {
+    const at = t.indexOf(open);
+    if (at < 0 || !t.endsWith(close) || t.length < at + open.length + close.length) continue;
+    const name = t.slice(0, at);
+    if (/[\s[\](){}]/.test(name)) continue;
+    return { name, shape: key, text: unquote(t.slice(at + open.length, t.length - close.length)) };
+  }
+  return { name: "", shape: "", text: t };
+}
+
+function writeMindNode(name: string, shape: string, text: string): string | null {
+  const clean = oneLine(text);
+  if (!clean) return null;
+  if (!shape) return /[[\](){}"]/.test(clean) ? null : clean; // a plain line cannot hold brackets
+  const [, , open, close] = MIND_SHAPES.find(([k]) => k === shape)!;
+  const inner = /[[\](){}"]/.test(clean) ? `"${clean.replace(/"/g, "'")}"` : clean;
+  return `${name}${open}${inner}${close}`;
+}
+
+function readMindmap(body: Line[]): Item[] {
+  return body.slice(1).filter((l) => !l.text.startsWith("::")).map((line, n) => {
+    const node = readMindNode(line.text);
+    const write = (shape: string, text: string) => spot(line, 0, line.text.length, () => writeMindNode(node.name, shape, text));
+    return {
+      id: `node:${n}`, heading: `${n === 0 ? "Centre" : "Idea"} "${node.text}"`, text: node.text,
+      fields: [
+        text("text", "Text", node.text, (lines, v) => write(node.shape, v)(lines, v)),
+        { key: "shape", label: "Shape", kind: "choice", value: node.shape, options: MIND_CHOICES,
+          set: (lines, v) => MIND_CHOICES.some(([k]) => k === v) && write(v, node.text)(lines, v) },
+      ],
+    };
+  });
+}
+
+// ---- Git: commits (and merges) with their id, tag and type; branches with their name and colour.
+
+const COMMIT_TYPES: [string, string][] = [["", "Normal"], ["REVERSE", "Reverse"], ["HIGHLIGHT", "Highlight"]];
+const attr = (t: string, key: string) => new RegExp(`\\s${key}:\\s*("[^"]*"|\\S+)`).exec(` ${t}`)?.[1];
+/** Sets, adds or (for an empty value) removes `key: value` on a commit line. */
+function setAttr(t: string, key: string, value: string): string {
+  const shown = key === "type" ? value : `"${oneLine(value).replace(/"/g, "'")}"`;
+  const re = new RegExp(`(\\s)${key}:\\s*("[^"]*"|\\S+)`);
+  if (re.test(t)) return value ? t.replace(re, `$1${key}: ${shown}`) : t.replace(new RegExp(`\\s+${key}:\\s*("[^"]*"|\\S+)`), "");
+  return value ? `${t} ${key}: ${shown}` : t;
+}
+const BRANCH_WORDS = /^(branch|checkout|switch|merge)(\s+)("[^"]+"|[^\s"]+)/;
+
+function readGit(code: string, body: Line[]): Item[] {
+  const items: Item[] = [];
+  const main = /mainBranchName["']?\s*:\s*["']([^"']+)["']/.exec(code)?.[1] ?? "main";
+  const branches = [main, ...body.slice(1).flatMap((l) => (/^branch\s/.test(l.text) ? [unquote(BRANCH_WORDS.exec(l.text)![3])] : []))];
+  const ordered = body.some((l) => /^branch\s.*\border:/.test(l.text)) || /mainBranchOrder/.test(code);
+  const ids = body.flatMap((l) => (/^(commit|merge)\b/.test(l.text) ? [unquote(attr(l.text, "id") ?? "")] : [])).filter(Boolean);
+  let commits = 0;
+  for (const line of body.slice(1)) {
+    if (/^cherry-pick\b/.test(line.text)) { commits++; continue; }
+    if (!/^(commit|merge\s)/.test(line.text)) continue;
+    const n = commits++;
+    const id = unquote(attr(line.text, "id") ?? "");
+    const tag = unquote(attr(line.text, "tag") ?? "");
+    const type = attr(line.text, "type") ?? "";
+    const change = (key: string, check: (v: string) => boolean = () => true) => (lines: string[], v: string) => {
+      if (!check(v)) return false;
+      put(lines, line, setAttr(line.text, key, v));
+      return true;
+    };
+    items.push({
+      id: `commit:${n}`, heading: id ? `Commit "${id}"` : `Commit ${n + 1}`, text: id,
+      fields: [
+        text("id", "ID", id, (lines, v) => {
+          const next = oneLine(v).replace(/"/g, "'");
+          if (next === id) return true;
+          // Another commit's id, or one a cherry-pick or merge names, is not taken or dropped.
+          if (next && ids.includes(next)) return false;
+          const named = new RegExp(`\\b(id|parent):\\s*"${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`);
+          const others = lines.filter((l, i) => i !== line.i && named.test(l));
+          if (id && others.length && !next) return false;
+          if (!change("id")(lines, next)) return false;
+          if (id) lines.forEach((l, i) => { if (i !== line.i) lines[i] = l.replace(new RegExp(named.source, "g"), `$1: "${next}"`); });
+          return true;
+        }),
+        text("tag", "Tag", tag, change("tag")),
+        { key: "type", label: "Type", kind: "choice", value: type, options: COMMIT_TYPES, set: change("type", (v) => COMMIT_TYPES.some(([k]) => k === v)) },
+      ],
+    });
+  }
+  branches.forEach((name, n) => {
+    const fields: Field[] = [];
+    if (n > 0) fields.push(text("name", "Name", name, (lines, v) => {
+      const next = oneLine(v);
+      if (!next || /[\s"]/.test(next) || next !== name && branches.includes(next)) return false;
+      for (const line of body) {
+        const m = BRANCH_WORDS.exec(line.text);
+        if (m && unquote(m[3]) === name) put(lines, line, `${m[1]}${m[2]}${next}${line.text.slice(m[0].length)}`);
+      }
+      return true;
+    }));
+    if (!ordered) {
+      const k = n % 8;
+      fields.push({
+        key: "colour", label: "Colour", kind: "colour", value: getThemeVariable(code, [`git${k}`]) ?? "", swatches: "fill",
+        set: (lines, v) => {
+          let next = setThemeVariable(lines.join("\n"), [`git${k}`], v || null);
+          if (next !== null) next = setThemeVariable(next, [`gitBranchLabel${k}`], v ? textColorFor(v) : null);
+          if (next === null) return false;
+          lines.splice(0, lines.length, ...next.split("\n"));
+          return true;
+        },
+      });
+    }
+    items.push({ id: `branch:${n}`, heading: `Branch "${name}"`, text: name, fields });
+  });
+  return items;
+}
+
+// ---- Sankey: rows of "from,to,amount"; a node is a name used in those rows.
+
+/** A CSV row's three cells, or null for one written in a way not followed here. */
+function csvRow(t: string): string[] | null {
+  const cells: string[] = [];
+  let at = 0;
+  while (at <= t.length) {
+    if (t[at] === '"') {
+      let end = at + 1;
+      let cell = "";
+      while (end < t.length) {
+        if (t[end] === '"' && t[end + 1] === '"') { cell += '"'; end += 2; } else if (t[end] === '"') break; else cell += t[end++];
+      }
+      if (t[end] !== '"') return null;
+      cells.push(cell);
+      at = end + 1;
+      if (at < t.length && t[at] !== ",") return null;
+      at++;
+    } else {
+      const end = t.indexOf(",", at);
+      cells.push(t.slice(at, end < 0 ? t.length : end).trim());
+      at = end < 0 ? t.length + 1 : end + 1;
+    }
+  }
+  return cells.length === 3 ? cells : null;
+}
+const csvCell = (s: string) => (/[,"]/.test(s) || s !== s.trim() ? `"${s.replace(/"/g, '""')}"` : s);
+
+function readSankey(body: Line[]): Item[] {
+  const rows = body.slice(1).flatMap((line) => { const cells = csvRow(line.text); return cells ? [{ line, cells }] : []; });
+  const names: string[] = [];
+  for (const { cells } of rows) for (const c of cells.slice(0, 2)) if (!names.includes(c)) names.push(c);
+  const write = (lines: string[], line: Line, cells: string[]) => put(lines, line, cells.map(csvCell).join(","));
+  return [
+    ...names.map((name, n): Item => ({
+      id: `node:${n}`, heading: `Node "${name}"`, text: name,
+      fields: [text("text", "Name", name, (lines, v) => {
+        const next = oneLine(v);
+        // A name already used would join the two nodes into one.
+        if (!next || next !== name && names.includes(next)) return false;
+        for (const { line, cells } of rows) if (cells[0] === name || cells[1] === name) write(lines, line, cells.map((c, i) => (i < 2 && c === name ? next : c)));
+        return true;
+      })],
+    })),
+    ...rows.map(({ line, cells }, n): Item => ({
+      id: `flow:${n}`, heading: `Flow "${cells[0]}" to "${cells[1]}"`, text: cells[2],
+      fields: [{ key: "value", label: "Amount", kind: "number", value: cells[2], min: 0,
+        set: (lines, v) => {
+          const amount = Number(v.trim());
+          if (!v.trim() || !Number.isFinite(amount) || amount <= 0) return false;
+          write(lines, line, [cells[0], cells[1], String(amount)]);
+          return true;
+        } }],
+    })),
+  ];
+}
+
 function read(code: string): Item[] {
   const { body } = statements(code);
   switch (labelType(body[0]?.text ?? "")) {
@@ -224,6 +411,9 @@ function read(code: string): Item[] {
     case "treeview": return readLines(body, () => "Item", false);
     case "fishbone": return readLines(body, (n) => (n === 0 ? "Problem" : "Cause"), false);
     case "architecture": return readArchitecture(body);
+    case "mindmap": return readMindmap(body);
+    case "git": return readGit(code, body);
+    case "sankey": return readSankey(body);
     default: return [];
   }
 }
@@ -290,5 +480,59 @@ export function markLabels(code: string, out: Element, mark: (el: Element | null
       }
       inOrder([...out.querySelectorAll(".architecture-groups text")], "group", (el) => el.parentElement ?? el);
       break;
+    case "mindmap":
+      for (const g of out.querySelectorAll("g.node.mindmap-node")) {
+        const item = items.find((i) => i.id === `node:${/node_(\d+)$/.exec(g.id)?.[1]}`);
+        if (item && same(g, item)) mark(g, item.id, item.heading);
+      }
+      break;
+    case "git": markGit(code, items, out, mark);
+      break;
+    case "sankey": {
+      const nodes = items.filter((i) => i.id.startsWith("node:"));
+      const named = (name: string) => nodes.find((i) => i.text === name);
+      // Each box and its label, by the name on the label's first line.
+      const labels = [...out.querySelectorAll("g.node-labels text")];
+      const boxes = [...out.querySelectorAll("g.nodes g.node")];
+      labels.forEach((t, n) => {
+        const item = named((t.textContent ?? "").split("\n")[0].trim());
+        if (!item) return;
+        mark(t, item.id, item.heading);
+        if (boxes.length === labels.length) { mark(boxes[n], item.id, item.heading); boxes[n].removeAttribute("tabindex"); }
+      });
+      // Flows are drawn in the order written, each as wide as its amount.
+      const flows = items.filter((i) => i.id.startsWith("flow:"));
+      const links = [...out.querySelectorAll("g.links g.link")];
+      const widths = links.map((g, n) => Number(g.querySelector("path")?.getAttribute("stroke-width")) / Number(flows[n]?.text));
+      if (links.length === flows.length && widths.every((w) => Number.isFinite(w) && Math.abs(w - widths[0]) < 0.01 * widths[0])) {
+        links.forEach((g, n) => mark(g, flows[n].id, flows[n].heading));
+      }
+      break;
+    }
   }
+}
+
+/** Commits are drawn in the order made: each one's shapes carry its id as a class. */
+function markGit(code: string, items: Item[], out: Element, mark: (el: Element | null | undefined, id: string, name: string) => void) {
+  const idOf = (el: Element) => [...el.classList].find((c) => c !== "commit" && c !== "commit-merge" && !/^commit(\d|-highlight|-reverse|-bullets)/.test(c));
+  const shapes = [...out.querySelectorAll(".commit-bullets .commit")];
+  const order: string[] = [];
+  for (const s of shapes) { const id = idOf(s); if (id && !order.includes(id)) order.push(id); }
+  const commits = items.filter((i) => i.id.startsWith("commit:"));
+  // Cherry-picks make commits too, though they are not edited here.
+  const total = statements(code).body.filter((l) => /^(commit\b|merge\s|cherry-pick\b)/.test(l.text)).length;
+  if (order.length === total) {
+    for (const c of commits) {
+      const drawn = order[Number(c.id.slice(7))];
+      const own = shapes.filter((s) => idOf(s) === drawn);
+      own.forEach((s, k) => { mark(s, c.id, c.heading); if (k) s.removeAttribute("tabindex"); });
+      const label = [...out.querySelectorAll("g.commit-labels text.commit-label")].find((t) => t.textContent === drawn);
+      mark(label?.parentElement, c.id, c.heading);
+    }
+  }
+  const branches = items.filter((i) => i.id.startsWith("branch:"));
+  out.querySelectorAll("g.branchLabel").forEach((g) => {
+    const item = branches.find((b) => b.text === g.textContent?.trim());
+    if (item) mark(g, item.id, item.heading);
+  });
 }

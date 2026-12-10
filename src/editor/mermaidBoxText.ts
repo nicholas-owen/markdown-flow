@@ -4,6 +4,7 @@
  */
 import { colourType, c4Relations } from "./mermaidColour";
 import { getShapeText, setBlockText } from "./mermaidText";
+import { mask } from "./mermaidLinks";
 
 export interface BoxField {
   key: string;
@@ -23,6 +24,7 @@ export function boxFields(code: string, id: string): BoxField[] {
     case "block": return linkNumber(id) === null ? [{ key: "text", label: "Text", kind: "text", value: getShapeText(code, id) }] : [];
     case "c4": return c4Fields(code, id);
     case "requirement": return requirementFields(code, id);
+    case "usecase": return linkNumber(id) === null ? [{ key: "text", label: "Text", kind: "text", value: useCaseLabel(code, id) }] : [];
     default: return [];
   }
 }
@@ -33,6 +35,7 @@ export function setBoxField(code: string, id: string, key: string, value: string
     case "block": return key === "text" && linkNumber(id) === null ? setBlockText(code, id, value) : null;
     case "c4": return setC4Field(code, id, key, value);
     case "requirement": return setRequirementField(code, id, key, value);
+    case "usecase": return key === "text" && linkNumber(id) === null ? setUseCaseLabel(code, id, value) : null;
     default: return null;
   }
 }
@@ -221,6 +224,56 @@ function setRequirementField(code: string, id: string, key: string, value: strin
     const inner = lines.slice(block.head + 1, block.close).find((l) => l.trim());
     const indent = inner ? /^[ \t]*/.exec(inner)![0] : `${/^[ \t]*/.exec(lines[block.head])![0]}    `;
     lines.splice(block.close, 0, `${indent}${key}: ${written}`);
+  }
+  return lines.join("\n");
+}
+
+/* Use case: an actor or use case keeps its name, which every line uses, and shows a label
+   given in parentheses after it: "actor User(Customer)", "User --> Pay(Pay bills)". */
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Where the name is written as a name (not inside quotes or a label), on each line after the header. */
+function nameSpots(lines: string[], name: string): { line: number; at: number }[] {
+  const re = new RegExp(`(?<![\\p{L}\\p{N}_"])${escapeRe(name)}(?![\\p{L}\\p{N}_])`, "gu");
+  return lines.flatMap((l, line) => (line === 0 || /^\s*%%/.test(l) ? [] : [...mask(l).matchAll(re)].map((m) => ({ line, at: m.index }))));
+}
+/** A label straight after the name at `at`: its brackets' span and text. */
+function labelAfter(line: string, at: number, name: string): { from: number; to: number; text: string } | null {
+  const start = at + name.length;
+  const open = line[start];
+  if (open !== "(" && open !== "[") return null;
+  const end = start + mask(line.slice(start)).indexOf(open === "(" ? ")" : "]");
+  return end > start ? { from: start + 1, to: end, text: line.slice(start + 1, end).trim().replace(/^"([\s\S]*)"$/, "$1") } : null;
+}
+/** A name written in quotes, such as "Pay bills", which Mermaid names Pay_bills. */
+const quotedAs = (lines: string[], name: string) => new RegExp(`"(${[...new Set(lines.join("\n").match(/"[^"\n]*"/g) ?? [])]
+  .map((q) => q.slice(1, -1)).filter((q) => q.trim().replace(/\s+/g, "_") === name).map(escapeRe).join("|") || "(?!)"})"`, "g");
+
+function useCaseLabel(code: string, name: string): string {
+  const lines = code.split("\n");
+  for (const { line, at } of nameSpots(lines, name)) {
+    const label = labelAfter(lines[line], at, name);
+    if (label) return label.text;
+  }
+  return quotedAs(lines, name).exec(code)?.[1] ?? name;
+}
+
+function setUseCaseLabel(code: string, name: string, value: string): string | null {
+  const text = oneLine(value).replace(/"/g, "'");
+  if (!text) return null;
+  const written = /^[\p{L}\p{N} _.,:%@-]+$/u.test(text) ? text : `"${text}"`;
+  const lines = code.split("\n");
+  // A name only ever written in quotes is written as a name, so it can take a label.
+  const quoted = quotedAs(lines, name);
+  if (!nameSpots(lines, name).length) lines.forEach((l, i) => { if (i > 0) lines[i] = l.replace(quoted, name); });
+  const spots = nameSpots(lines, name);
+  if (!spots.length) return null;
+  const labelled = spots.map((s) => ({ ...s, label: labelAfter(lines[s.line], s.at, name) })).filter((s) => s.label);
+  if (labelled.length) {
+    for (const { line, label } of labelled.reverse()) lines[line] = lines[line].slice(0, label!.from) + written + lines[line].slice(label!.to);
+  } else {
+    const { line, at } = spots[0];
+    lines[line] = `${lines[line].slice(0, at + name.length)}(${written})${lines[line].slice(at + name.length)}`;
   }
   return lines.join("\n");
 }

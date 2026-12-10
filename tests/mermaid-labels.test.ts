@@ -104,3 +104,90 @@ describe("architecture", () => {
     expect(set(arch, "service:db", "icon", "disk")).toContain("    service db(disk)[Database] in app");
   });
 });
+
+describe("mindmap", () => {
+  const mm = "mindmap\n    root((Topic))\n        First idea\n            ::icon(fa fa-book)\n        B[Second idea]";
+
+  it("reads each node's text and shape, skipping icon lines", () => {
+    expect(chartShape(mm)).toBe("node,node,node");
+    expect(values(mm, "node:0")).toEqual({ text: "Topic", shape: "circle" });
+    expect(values(mm, "node:1")).toEqual({ text: "First idea", shape: "" });
+    expect(values(mm, "node:2")).toEqual({ text: "Second idea", shape: "square" });
+  });
+
+  it("changes text and shape, keeping a node's name", () => {
+    expect(set(mm, "node:0", "text", "Main")).toContain("    root((Main))\n");
+    expect(set(mm, "node:1", "shape", "cloud")).toContain("        )First idea(\n");
+    expect(set(mm, "node:2", "shape", "hexagon")).toContain("        B{{Second idea}}");
+    expect(set(mm, "node:2", "shape", "")).toContain("        Second idea");
+    expect(set(mm, "node:2", "text", "Idea (two)")).toContain('        B["Idea (two)"]');
+    expect(set(mm, "node:1", "text", "Idea (two)")).toBeNull(); // a plain line cannot hold brackets
+  });
+});
+
+describe("git", () => {
+  const git = [
+    "gitGraph", '    commit id: "start"', '    commit tag: "v1"', "    branch feature", "    commit type: HIGHLIGHT",
+    "    checkout main", "    cherry-pick id: \"start\"", "    merge feature", "    checkout feature", "    commit",
+  ].join("\n");
+
+  it("numbers commits as drawn, cherry-picks included", () => {
+    expect(chartShape(git)).toBe("commit,commit,commit,commit,commit,branch,branch");
+    expect(values(git, "commit:1")).toEqual({ id: "", tag: "v1", type: "" });
+    expect(chartPart(git, "commit:4")?.title).toBe("Commit 5"); // the merge, after the cherry-pick
+    expect(chartPart(git, "commit:3")).toBeNull(); // the cherry-pick, not edited here
+  });
+
+  it("sets, adds and removes a commit's id, tag and type", () => {
+    expect(set(git, "commit:1", "type", "REVERSE")).toContain('    commit tag: "v1" type: REVERSE\n');
+    expect(set(git, "commit:1", "tag", "")).toContain("    commit\n    branch feature");
+    expect(set(git, "commit:2", "type", "")).toContain("    branch feature\n    commit\n");
+    expect(set(git, "commit:4", "tag", "v2")).toContain('    merge feature tag: "v2"');
+  });
+
+  it("renames a commit id everywhere it is named, and refuses one already taken", () => {
+    const next = set(git, "commit:0", "id", "first")!;
+    expect(next).toContain('    commit id: "first"\n');
+    expect(next).toContain('    cherry-pick id: "first"');
+    expect(set(git, "commit:0", "id", "")).toBeNull(); // the cherry-pick needs it
+    expect(set(set(git, "commit:1", "id", "two")!, "commit:0", "id", "two")).toBeNull();
+  });
+
+  it("renames a branch on every line, but not main or onto another branch", () => {
+    const next = set(git, "branch:1", "name", "feat")!;
+    expect(next).toContain("    branch feat\n");
+    expect(next).toContain("    merge feat\n");
+    expect(next).toContain("    checkout feat\n");
+    expect(set(git, "branch:1", "name", "main")).toBeNull();
+    expect(chartPart(git, "branch:0")?.fields.map((f) => f.key)).toEqual(["colour"]);
+  });
+
+  it("colours a branch through its gitN theme colour, with readable label text", () => {
+    const next = set(git, "branch:1", "colour", "#1864ab")!;
+    expect(next.split("\n")[0]).toBe('%%{init: {"themeVariables":{"git1":"#1864ab","gitBranchLabel1":"#ffffff"}}}%%');
+    expect(values(next, "branch:1").colour).toBe("#1864ab");
+    expect(chartPart("gitGraph\n  commit\n  branch b order: 1", "branch:1")?.fields.map((f) => f.key)).toEqual(["name"]);
+  });
+});
+
+describe("sankey", () => {
+  const sk = 'sankey-beta\n\nBudget,Rent,40\nBudget,Food,30\n"Food, fresh",Lunch,10';
+
+  it("reads nodes in the order first named, and each flow", () => {
+    expect(chartShape(sk)).toBe("node,node,node,node,node,flow,flow,flow");
+    expect(values(sk, "node:3")).toEqual({ text: "Food, fresh" });
+    expect(values(sk, "flow:1")).toEqual({ value: "30" });
+  });
+
+  it("renames a node on every row, quoting commas, and refuses a name in use", () => {
+    expect(set(sk, "node:0", "text", "Money")).toContain("Money,Rent,40\nMoney,Food,30");
+    expect(set(sk, "node:2", "text", "Food, all")).toContain('Budget,"Food, all",30');
+    expect(set(sk, "node:1", "text", "Food")).toBeNull();
+  });
+
+  it("changes a flow's amount, which must be above zero", () => {
+    expect(set(sk, "flow:2", "value", "12.5")).toContain('"Food, fresh",Lunch,12.5');
+    expect(set(sk, "flow:0", "value", "0")).toBeNull();
+    expect(set(sk, "flow:0", "value", "x")).toBeNull();
+  });
+});
