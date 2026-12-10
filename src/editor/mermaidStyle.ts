@@ -26,15 +26,35 @@ export interface StyleChange {
   lifeline?: string | null;
 }
 
-/** True for `graph` and `flowchart` diagrams, the kind whose shapes can be coloured here. */
-export function isFlowchart(code: string): boolean {
-  const body = code
+/** The diagram's first line, after any front matter, init directives and comments. */
+function firstLine(code: string): string | undefined {
+  return code
     .replace(/^\s*---\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n/, "") // front matter
     .replace(/%%\{[\s\S]*?\}%%/g, "") // init directives
     .split("\n")
     .map((l) => l.trim())
     .find((l) => l && !l.startsWith("%%"));
+}
+
+/** True for `graph` and `flowchart` diagrams, the kind whose shapes can be coloured here. */
+export function isFlowchart(code: string): boolean {
+  const body = firstLine(code);
   return !!body && /^(graph|flowchart)\b/.test(body);
+}
+
+/** True for a swimlane: flowchart syntax, with each lane a `subgraph`. */
+export function isSwimlane(code: string): boolean {
+  const body = firstLine(code);
+  return !!body && /^swimlane(-beta)?\b/.test(body);
+}
+
+/**
+ * Diagrams edited like a flowchart: text, shapes, colours and connectors. A swimlane is written
+ * the same way, so the same edits apply, except that its lanes are not made or removed by
+ * clicking (every shape is already in a lane).
+ */
+export function isFlowLike(code: string): boolean {
+  return isFlowchart(code) || isSwimlane(code);
 }
 
 /** The Mermaid node id behind a rendered shape, from the SVG element's own id. */

@@ -8,7 +8,7 @@ import { getShape, getShapeText, setShape, setShapeText } from "./mermaidText";
 import type { ShapeKey } from "./mermaidText";
 import { createGroup, getGroupTitle, removeGroup, setGroupTitle } from "./mermaidGroups";
 import { addLink, deleteLink, getLinkText, setLinkText } from "./mermaidLinks";
-import { getLinkStyle, getNodeStyle, isFlowchart, nodeIdFromElementId, setLinkStyle, setNodeStyle, subgraphIdFromElementId, subgraphIds, type StyleChange } from "./mermaidStyle";
+import { getLinkStyle, getNodeStyle, isFlowLike, isSwimlane, nodeIdFromElementId, setLinkStyle, setNodeStyle, subgraphIdFromElementId, subgraphIds, type StyleChange } from "./mermaidStyle";
 import { createNodePalette } from "./nodePalette";
 import { addRelation, arrowChoices, deleteRelation, editType, getLabel, listLinks, setArrow, setLabel, setRelationText, swapEnds } from "./mermaidRelations";
 import { canColour, getActorStyle, setActorStyle } from "./mermaidSequenceStyle";
@@ -296,7 +296,7 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
 
   const palette = createNodePalette((id, change) => {
     const code: string = node.attrs.value ?? "";
-    if (!isFlowchart(code)) { recolour(id, change); return; }
+    if (!isFlowLike(code)) { recolour(id, change); return; }
     const n = linkNumber(id);
     const value = n === null ? setNodeStyle(code, id, change) : setLinkStyle(code, n, change);
     setCode(value);
@@ -324,7 +324,7 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
     const link = target instanceof Element ? target.closest("[data-link]") : null;
     if (link && out.contains(link)) return view.editable ? { g: link, id: `link:${link.getAttribute("data-link")}` } : null;
     // In the other diagrams that can be coloured, the boxes are tagged with their names.
-    if (!isFlowchart(node.attrs.value ?? "")) {
+    if (!isFlowLike(node.attrs.value ?? "")) {
       const box = target instanceof Element ? target.closest("[data-box]") : null;
       return box && out.contains(box) && view.editable ? { g: box, id: box.getAttribute("data-box")! } : null;
     }
@@ -358,8 +358,10 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
     const frame = dom.getBoundingClientRect();
     const code: string = node.attrs.value ?? "";
     const type = editType(code);
-    const mode = isFlowchart(code) ? "full" : type === "sequence" ? "sequence" : type ? "edit" : colourType(code) === "c4" ? "c4" : "colour";
+    const mode = isFlowLike(code) ? "full" : type === "sequence" ? "sequence" : type ? "edit" : colourType(code) === "c4" ? "c4" : "colour";
     palette.open(hit.id, styleOf(code, hit.id), { x: box.left - frame.left + box.width / 2, y: box.bottom - frame.top }, kindOf(hit.id), textOf(hit.id), mode);
+    // Lanes are not made or removed by clicking: every shape is already in one.
+    palette.el.toggleAttribute("data-lanes", isSwimlane(code));
     return true;
   };
   // Double-click (or F2) on a shape, box or connector label types straight onto it.
@@ -379,7 +381,7 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
     typing.hidden = true;
     if (!keep || typing.value === before) return;
     const kind = kindOf(id);
-    if (kind !== "shape" || !isFlowchart(node.attrs.value ?? "")) { rename(id, typing.value); return; }
+    if (kind !== "shape" || !isFlowLike(node.attrs.value ?? "")) { rename(id, typing.value); return; }
     const code: string = node.attrs.value ?? "";
     const next = setShapeText(code, id, typing.value);
     // Ask Mermaid to read the result before keeping it.
@@ -390,7 +392,7 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
   };
   const startTyping = (target: EventTarget | null) => {
     const hit = shapeAt(target);
-    const flowchart = isFlowchart(node.attrs.value ?? "");
+    const flowchart = isFlowLike(node.attrs.value ?? "");
     if (!hit || connectFrom !== null || picked || !(flowchart || editType(node.attrs.value ?? ""))) return false;
     palette.close();
     typingFor = hit.id;
@@ -476,16 +478,13 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
   };
 
   /** Makes the boxes of the other diagram types clickable, and the connectors that can be changed. */
-  const markColourable = async (type: ColourType, code: string, mine: number) => {
+  const markColourable = (type: ColourType, code: string) => {
     out.querySelectorAll("g.node, g.cluster").forEach((g) => {
-      const name = g.classList.contains("cluster")
-        ? type === "swimlane" ? subgraphIdFromElementId(g.id, code) : null
-        : boxName(type, g.id);
+      const name = g.classList.contains("cluster") ? null : boxName(type, g.id);
       if (!name) return;
       g.setAttribute("data-box", name);
       asButton(g);
     });
-    if (type === "swimlane") await markConnectors(code, mine);
     if (type === "state" || type === "class" || type === "er") markRelations(type, code);
     if (type !== "c4") return;
     // C4 draws its connectors in the order written, each followed by its text.
@@ -521,7 +520,8 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
       const svg = await renderSvg(code);
       if (mine !== token) return;
       out.innerHTML = svg;
-      if (isFlowchart(code)) {
+      const flowLike = isFlowLike(code);
+      if (flowLike) {
         out.querySelectorAll("g.cluster").forEach((g) => {
           if (!subgraphIdFromElementId(g.id, code)) return;
           g.classList.add("stylable");
@@ -533,10 +533,11 @@ const diagramView = $view(diagramSchema.node, () => (initial: PmNode, view: Edit
           g.setAttribute("role", "button");
         });
       }
-      out.classList.toggle("colourable", isFlowchart(code));
-      if (isFlowchart(code)) await markConnectors(code, mine);
+      out.classList.toggle("colourable", flowLike);
+      if (flowLike) await markConnectors(code, mine);
       const type = colourType(code);
-      if (type) await markColourable(type, code, mine);
+      // A swimlane's shapes, lanes and connectors were marked above, as a flowchart's are.
+      if (type && type !== "swimlane") markColourable(type, code);
       else if (editType(code) === "sequence") markSequence(code);
       err.textContent = "";
       dom.classList.remove("bad");

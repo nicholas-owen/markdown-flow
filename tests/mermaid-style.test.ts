@@ -1,7 +1,43 @@
 import { describe, expect, it } from "vitest";
-import { getNodeStyle, isFlowchart, nodeIdFromElementId, setNodeStyle, textColorFor } from "../src/editor/mermaidStyle";
+import { getNodeStyle, isFlowLike, isFlowchart, isSwimlane, nodeIdFromElementId, setNodeStyle, textColorFor } from "../src/editor/mermaidStyle";
+import { getShapeText, setShape, setShapeText } from "../src/editor/mermaidText";
+import { getGroupTitle, setGroupTitle } from "../src/editor/mermaidGroups";
+import { addLink, deleteLink, getLinkText, setLinkText } from "../src/editor/mermaidLinks";
 
 const chart = "graph TD\n    A[Start] --> B{Choice}\n    B --> C";
+
+const lanes = "swimlane-beta LR\n    subgraph Customer\n        A[Order]\n    end\n    subgraph Shop\n        B[Pack]\n    end\n    A --> B";
+
+describe("swimlanes are edited like flowcharts", () => {
+  it("knows a swimlane, after front matter and directives too", () => {
+    expect(isSwimlane(lanes)).toBe(true);
+    expect(isSwimlane("swimlane LR\n A")).toBe(true);
+    expect(isSwimlane("---\ntitle: x\n---\n%%{init: {}}%%\nswimlane-beta TB\n A")).toBe(true);
+    expect(isSwimlane(chart)).toBe(false);
+    expect(isFlowLike(lanes)).toBe(true);
+    expect(isFlowLike(chart)).toBe(true);
+    expect(isFlowLike("stateDiagram-v2\n [*] --> A")).toBe(false);
+    // Still not a flowchart: the places that need a real flowchart keep working as before.
+    expect(isFlowchart(lanes)).toBe(false);
+  });
+
+  it("changes shape text, lane titles, connector text and shapes in swimlane source", () => {
+    expect(getShapeText(lanes, "A")).toBe("Order");
+    expect(setShapeText(lanes, "A", "Place order")).toContain("A[Place order]");
+    expect(getGroupTitle(lanes, "Customer")).toBe("Customer");
+    expect(setGroupTitle(lanes, "Customer", "Buyer")).toContain("subgraph Customer [Buyer]");
+    expect(getLinkText(lanes, 0)).toBe("");
+    expect(setLinkText(lanes, 0, "sends")).toContain("A -->|sends| B");
+    expect(setShape(lanes, "B", "round")).toContain("B(Pack)");
+  });
+
+  it("adds, removes and colours connectors and shapes in swimlane source", () => {
+    expect(addLink(lanes, "B", "A")).toContain("B --> A");
+    expect(deleteLink(lanes, 0)).not.toContain("A --> B");
+    expect(setNodeStyle(lanes, "A", { fill: "#ffe3e3" })).toContain("style A fill:#ffe3e3");
+    expect(setLinkStyle(lanes, 0, { stroke: "#e03131" })).toContain("linkStyle 0 stroke:#e03131");
+  });
+});
 
 describe("which diagrams can be coloured", () => {
   it("accepts flowcharts, even after front matter, directives and comments", () => {

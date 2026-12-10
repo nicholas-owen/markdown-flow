@@ -54,6 +54,9 @@ function seriesColours(dark: boolean) {
     archEdgeColor: line, archEdgeArrowColor: line, archGroupBorderColor: line,
     treeView: { labelColor: dark ? "#e8e9f2" : "#1a1b25", lineColor: line },
     xyChart: { plotColorPalette: dark ? "#8b93e8,#4fc0ad,#d9924a" : "#6d72c9,#2f8f80,#b5712f" },
+    // Mermaid works this one out with lighten() and darken() but no amount, which gives
+    // "hsl(…, NaN%)", so points with no colour of their own were drawn near-black.
+    quadrantPointFill: dark ? "#8b93e8" : "#5b5fd6",
   };
   for (let i = 0; i < 12; i++) {
     const c = colours[i % colours.length];
