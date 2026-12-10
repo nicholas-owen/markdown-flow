@@ -15,14 +15,15 @@ const FRONT = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 const THEME_CSS = /^([ \t]+)themeCSS:[ \t]*(.*?)[ \t]*\r?$/m;
 
 /** The CSS in the front matter: "" if none, null if written in a way not handled here. */
-function readCss(code: string): string | null {
+export function readCss(code: string): string | null {
   const value = THEME_CSS.exec(FRONT.exec(code)?.[1] ?? "")?.[2];
   if (value === undefined) return "";
   const quoted = /^"((?:[^"\\]|\\.)*)"$/.exec(value);
   return quoted ? quoted[1].replace(/\\(["\\])/g, "$1") : null;
 }
 
-function writeCss(code: string, css: string): string {
+/** The source with the front matter's CSS replaced; removed when `css` is empty. */
+export function writeCss(code: string, css: string): string {
   const front = FRONT.exec(code);
   const body = front ? code.slice(front[0].length) : code;
   const lines = front ? front[1].split("\n").map((l) => l.replace(/\r$/, "")) : [];

@@ -5,6 +5,7 @@
  */
 import { put, statements, type ChartField, type ChartPart } from "./mermaidCharts";
 import { getThemeVariable, setThemeVariable } from "./mermaidInit";
+import { readCss, writeCss } from "./mermaidSequenceStyle";
 import { textColorFor } from "./mermaidStyle";
 
 export type LabelType = "timeline" | "kanban" | "journey" | "treeview" | "fishbone" | "architecture" | "mindmap" | "git" | "sankey";
@@ -110,7 +111,47 @@ const writeMeta = (meta: [string, string][]) => {
   return kept.length ? `@{ ${kept.map(([k, v]) => `${k}: '${v.replace(/'/g, "")}'`).join(", ")} }` : "";
 };
 
-function readKanban(body: Line[]): Item[] {
+/**
+ * A theme colour, with readable text to go on it, set in the diagram's own init line.
+ * Mermaid has no statement for these colours.
+ */
+function themeColour(code: string, key: string, labelKey: string): Field {
+  return {
+    key: "colour", label: "Colour", kind: "colour", value: getThemeVariable(code, [key]) ?? "", swatches: "fill",
+    set: (lines, v) => {
+      let next = setThemeVariable(lines.join("\n"), [key], v || null);
+      if (next !== null) next = setThemeVariable(next, [labelKey], v ? textColorFor(v) : null);
+      if (next === null) return false;
+      lines.splice(0, lines.length, ...next.split("\n"));
+      return true;
+    },
+  };
+}
+
+/**
+ * A kanban column's colour, as CSS in the front matter. Mermaid's own column colours (cScale)
+ * are lightened or darkened, and its title text is one colour for every column, so a dark
+ * column would get dark text.
+ */
+function columnColour(code: string, n: number): Field {
+  const section = `.section-${n + 1}`; // Mermaid numbers columns from 1
+  const mine = new RegExp(`${section.replace(".", "\\.")} (rect|\\.cluster-label) \\{[^{}]*\\}\\s*`, "g");
+  const value = new RegExp(`${section.replace(".", "\\.")} rect \\{ fill: (#[0-9a-fA-F]{3,8})`).exec(readCss(code) ?? "")?.[1] ?? "";
+  return {
+    key: "colour", label: "Colour", kind: "colour", value, swatches: "fill",
+    set: (lines, v) => {
+      const now = lines.join("\n");
+      const css = readCss(now);
+      if (css === null || v && !/^#[0-9a-fA-F]{3,8}$/.test(v)) return false;
+      const rules = v ? `${section} rect { fill: ${v} !important; stroke: ${v} !important; } ${section} .cluster-label { color: ${textColorFor(v)} !important; }` : "";
+      const next = writeCss(now, `${css.replace(mine, "").trim()} ${rules}`.trim());
+      lines.splice(0, lines.length, ...next.split("\n"));
+      return true;
+    },
+  };
+}
+
+function readKanban(code: string, body: Line[]): Item[] {
   const items: Item[] = [];
   const columnIndent = body[1]?.indent.length ?? 0;
   let columns = 0, cards = 0;
@@ -123,6 +164,7 @@ function readKanban(body: Line[]): Item[] {
     const format = (v: string) => (!oneLine(v) ? null : /[[\]"]/.test(v) || /^\s|\s$/.test(v) ? `"${oneLine(v).replace(/"/g, "'")}"` : oneLine(v));
     const fields = [text("text", "Text", value, spot(line, from, to, format))];
     if (line.indent.length <= columnIndent) {
+      fields.push(columnColour(code, columns));
       items.push({ id: `column:${columns++}`, heading: `Column "${value}"`, text: value, fields });
       continue;
     }
@@ -329,16 +371,7 @@ function readGit(code: string, body: Line[]): Item[] {
     }));
     if (!ordered) {
       const k = n % 8;
-      fields.push({
-        key: "colour", label: "Colour", kind: "colour", value: getThemeVariable(code, [`git${k}`]) ?? "", swatches: "fill",
-        set: (lines, v) => {
-          let next = setThemeVariable(lines.join("\n"), [`git${k}`], v || null);
-          if (next !== null) next = setThemeVariable(next, [`gitBranchLabel${k}`], v ? textColorFor(v) : null);
-          if (next === null) return false;
-          lines.splice(0, lines.length, ...next.split("\n"));
-          return true;
-        },
-      });
+      fields.push(themeColour(code, `git${k}`, `gitBranchLabel${k}`));
     }
     items.push({ id: `branch:${n}`, heading: `Branch "${name}"`, text: name, fields });
   });
@@ -406,7 +439,7 @@ function read(code: string): Item[] {
   const { body } = statements(code);
   switch (labelType(body[0]?.text ?? "")) {
     case "timeline": return readTimeline(body);
-    case "kanban": return readKanban(body);
+    case "kanban": return readKanban(code, body);
     case "journey": return readJourney(body);
     case "treeview": return readLines(body, () => "Item", false);
     case "fishbone": return readLines(body, (n) => (n === 0 ? "Problem" : "Cause"), false);
