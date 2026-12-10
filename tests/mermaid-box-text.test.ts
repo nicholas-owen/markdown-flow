@@ -114,3 +114,28 @@ describe("other diagrams", () => {
     expect(setBoxField("graph TD\n  A --> B", "A", "text", "x")).toBeNull();
   });
 });
+
+describe("use case labels", () => {
+  const uc = 'usecase-beta\n    actor User\n    User --> SignIn(Sign in)\n    User --> "Pay bills"';
+
+  it("reads a label, a quoted name, or the name itself", () => {
+    expect(values(uc, "SignIn")).toEqual({ text: "Sign in" });
+    expect(values(uc, "Pay_bills")).toEqual({ text: "Pay bills" });
+    expect(values(uc, "User")).toEqual({ text: "User" });
+  });
+
+  it("adds a label where the name is first written, keeping the name", () => {
+    expect(setBoxField(uc, "User", "text", "Customer")).toContain("    actor User(Customer)\n    User --> SignIn");
+    expect(setBoxField(uc, "User", "text", "Customer: VIP")).toContain("    actor User(Customer: VIP)");
+    expect(setBoxField(uc, "User", "text", "Them (all)")).toContain('    actor User("Them (all)")');
+  });
+
+  it("changes a label in place", () => {
+    expect(setBoxField(uc, "SignIn", "text", "Log in")).toContain("    User --> SignIn(Log in)");
+  });
+
+  it("writes a quoted name as a name with a label, so the box keeps its name", () => {
+    expect(setBoxField(uc, "Pay_bills", "text", "Pay the bills")).toContain("    User --> Pay_bills(Pay the bills)");
+    expect(setBoxField(uc, "User", "text", " ")).toBeNull();
+  });
+});
