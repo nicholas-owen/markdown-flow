@@ -4,10 +4,11 @@
  * (text, numbers, colours) read from and written back to its line of the source. Colours Mermaid
  * has no statement for go into the diagram's own init line (see mermaidInit).
  */
+import { labelPart, labelShape, labelType, markLabels, setLabelField, type LabelType } from "./mermaidLabels";
 import { getThemeVariable, setThemeVariable } from "./mermaidInit";
 import { textColorFor } from "./mermaidStyle";
 
-export type ChartType = "quadrant" | "xy" | "pie" | "radar" | "treemap" | "gantt";
+export type ChartType = "quadrant" | "xy" | "pie" | "radar" | "treemap" | "gantt" | LabelType;
 
 export interface ChartField {
   key: string;
@@ -41,7 +42,7 @@ const blank = (m: string) => m.replace(/[^\n]/g, " ");
 interface Line { i: number; text: string; indent: string }
 
 /** The diagram's lines, numbered, without front matter, directives and comments. The first is the header. */
-function statements(code: string): { lines: string[]; body: Line[] } {
+export function statements(code: string): { lines: string[]; body: Line[] } {
   const lines = code.split("\n");
   const masked = code.replace(FRONT, blank).replace(/%%\{[\s\S]*?\}%%/g, blank).split("\n");
   const body: Line[] = [];
@@ -53,7 +54,7 @@ function statements(code: string): { lines: string[]; body: Line[] } {
 }
 
 /** Puts a line back with its indent (and a carriage return, if it had one). */
-const put = (lines: string[], line: Line, text: string) => {
+export const put = (lines: string[], line: Line, text: string) => {
   lines[line.i] = `${line.indent}${text}${lines[line.i].endsWith("\r") ? "\r" : ""}`;
 };
 /** A new line straight after the header, indented like the line after it. */
@@ -70,7 +71,7 @@ export function chartType(code: string): ChartType | null {
   if (/^radar(-beta)?\b/.test(head)) return "radar";
   if (/^treemap(-beta)?\b/.test(head)) return "treemap";
   if (/^gantt\b/.test(head)) return "gantt";
-  return null;
+  return labelType(head);
 }
 
 // ---- Text and numbers
@@ -704,7 +705,8 @@ export function chartPart(code: string, id: string): ChartPart | null {
     case "radar": return radarPart(code, readRadar(body), id);
     case "treemap": return treemapPart(readTreemap(body), id);
     case "gantt": return ganttPart(readGantt(body), id);
-    default: return null;
+    case null: return null;
+    default: return labelPart(code, id);
   }
 }
 
@@ -720,7 +722,8 @@ export function setChartField(code: string, id: string, key: string, value: stri
     case "radar": return setRadar(code, id, key, value);
     case "treemap": return setTreemap(code, id, key, value);
     case "gantt": return setGantt(code, id, key, value);
-    default: return null;
+    case null: return null;
+    default: return setLabelField(code, id, key, value);
   }
 }
 
@@ -734,7 +737,8 @@ export function chartShape(code: string): string {
     case "radar": { const r = readRadar(body); return `axes ${r.axes.length} curves ${r.curves.length}`; }
     case "treemap": return `nodes ${readTreemap(body).length}`;
     case "gantt": { const g = readGantt(body); return `tasks ${g.tasks.length} sections ${g.sections.length}`; }
-    default: return "";
+    case null: return "";
+    default: return labelShape(code);
   }
 }
 
@@ -752,6 +756,7 @@ export function markChart(code: string, out: Element): void {
     el.setAttribute("aria-label", name);
   };
   const type = chartType(code);
+  if (type && labelType(body[0]?.text ?? "")) { markLabels(code, out, mark); return; }
 
   if (type === "quadrant") {
     const q = readQuadrant(body);
