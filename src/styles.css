@@ -607,6 +607,8 @@ html[data-focus="on"] .fx-canvas, html[data-focus="on"] .block-hl { display: non
 .diagram-palette:not([data-mode="sequence"]) [data-row="lifeline"] { display: none; }
 .diagram-palette:is([data-mode="edit"], [data-mode="sequence"]) .dp-action:is([data-label="Group…"]) { display: none; }
 .diagram-palette:is([data-mode="full"], [data-er]) .dp-action[data-label="Swap ends"] { display: none; }
+/* A swimlane's lanes are not made or removed by clicking: every shape is already in one. */
+.diagram-palette[data-lanes] .dp-action:is([data-label="Group…"], [data-label="Remove box"]) { display: none; }
 .dp-arrows:empty { display: none; }
 .dp-arrows { display: grid; gap: 6px; }
 .dp-arrows .dp-label { width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

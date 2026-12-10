@@ -23,4 +23,7 @@ describe("diagram layout setting", () => {
     expect(diagramThemeVariables(false).primaryColor).toBeTruthy();
     expect(stripIconTokens("F[fa:fa-car Car]")).toBe("F[Car]");
   });
+  it("gives quadrant points a real colour, which Mermaid cannot work out from the theme", () => {
+    for (const dark of [false, true]) expect(diagramThemeVariables(dark).quadrantPointFill).toMatch(/^#[0-9a-f]{6}$/);
+  });
 });
