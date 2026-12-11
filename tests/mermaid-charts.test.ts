@@ -40,7 +40,7 @@ describe("which charts can be edited", () => {
     expect(chartType("graph TD\n A")).toBeNull();
     expect(chartType("radar-beta")).toBe("radar");
     expect(chartType("sankey-beta")).toBe("sankey");
-    expect(chartType("venn-beta")).toBeNull();
+    expect(chartType("venn-beta")).toBe("venn");
   });
 });
 
