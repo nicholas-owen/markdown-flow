@@ -144,9 +144,9 @@ describe("mindmap", () => {
 
   it("reads each node's text and shape, skipping icon lines", () => {
     expect(chartShape(mm)).toBe("node,node,node");
-    expect(values(mm, "node:0")).toEqual({ text: "Topic", shape: "circle" });
-    expect(values(mm, "node:1")).toEqual({ text: "First idea", shape: "" });
-    expect(values(mm, "node:2")).toEqual({ text: "Second idea", shape: "square" });
+    expect(values(mm, "node:0")).toEqual({ text: "Topic", shape: "circle", colour: "" });
+    expect(values(mm, "node:1")).toEqual({ text: "First idea", shape: "", colour: "" });
+    expect(values(mm, "node:2")).toEqual({ text: "Second idea", shape: "square", colour: "" });
   });
 
   it("changes text and shape, keeping a node's name", () => {
@@ -156,6 +156,42 @@ describe("mindmap", () => {
     expect(set(mm, "node:2", "shape", "")).toContain("        Second idea");
     expect(set(mm, "node:2", "text", "Idea (two)")).toContain('        B["Idea (two)"]');
     expect(set(mm, "node:1", "text", "Idea (two)")).toBeNull(); // a plain line cannot hold brackets
+  });
+
+  const tree = "mindmap\n  root((Plan))\n    A[Alpha]\n      A1\n      A2\n    B[Beta]";
+
+  it("colours a top-level idea's whole branch, lines included", () => {
+    expect(chartPart(tree, "node:1")?.fields.find((f) => f.key === "colour")?.label).toBe("Branch");
+    const beta = set(tree, "node:4", "colour", "#1864ab")!;
+    expect(beta).toContain(".mindmap-node.section-1 rect, .mindmap-node.section-1 path, .mindmap-node.section-1 circle, .mindmap-node.section-1 polygon { fill: #1864ab !important;");
+    expect(beta).toContain(".mindmap-node.section-1 span { color: #ffffff !important; }");
+    expect(beta).toContain(".section-edge-1 { stroke: #1864ab !important; }");
+    expect(values(beta, "node:4").colour).toBe("#1864ab");
+    expect(values(beta, "node:1").colour).toBe("");
+    expect(set(beta, "node:4", "colour", "")).toBe(tree);
+  });
+
+  it("colours one deeper idea, or the centre, with a class line after it", () => {
+    const one = set(tree, "node:3", "colour", "#2B8A3E")!;
+    expect(one).toContain("      A2\n      :::mf-c2b8a3e\n    B[Beta]");
+    expect(one).toContain("g.mindmap-node.mf-c2b8a3e rect, g.mindmap-node.mf-c2b8a3e path");
+    expect(values(one, "node:3").colour).toBe("#2b8a3e");
+    expect(chartShape(one)).toBe("node,node,node,node,node");
+    // a second idea in the same colour shares the rule; a new colour replaces it
+    const two = set(one, "node:0", "colour", "#2b8a3e")!;
+    expect(two).toContain("  root((Plan))\n  :::mf-c2b8a3e\n");
+    expect(two.match(/g\.mindmap-node\.mf-c2b8a3e rect/g)).toHaveLength(1);
+    const changed = set(two, "node:3", "colour", "#c92a2a")!;
+    expect(changed).toContain("      :::mf-cc92a2a");
+    expect(changed).toContain("g.mindmap-node.mf-c2b8a3e rect"); // still used by the centre
+    expect(set(set(changed, "node:3", "colour", "")!, "node:0", "colour", "")).toBe(tree);
+  });
+
+  it("keeps a node's other classes", () => {
+    const own = "mindmap\n  root\n    A\n      B\n      :::urgent large";
+    const red = set(own, "node:2", "colour", "#c92a2a")!;
+    expect(red).toContain("      :::urgent large mf-cc92a2a");
+    expect(set(red, "node:2", "colour", "")).toBe(own);
   });
 });
 

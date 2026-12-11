@@ -138,41 +138,58 @@ function themeColour(code: string, key: string, labelKey: string): Field {
   };
 }
 
+const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const HEX = /^#[0-9a-fA-F]{3,8}$/;
+
+/** Rules filling `shapes` under `prefix`, with readable text: `text` pairs a selector with "fill" (SVG text) or "color" (HTML labels). */
+function fillRules(prefix: string, shapes: string[], text: [string, "fill" | "color"][], v: string): string {
+  const on = textColorFor(v);
+  return [
+    `${shapes.map((s) => `${prefix} ${s}`).join(", ")} { fill: ${v} !important; stroke: ${v} !important; }`,
+    ...text.map(([sel, prop]) => `${prefix} ${sel} { ${prop}: ${on} !important; }`),
+  ].join(" ");
+}
+
+/** The front matter's CSS with every rule whose selector starts with one of `prefixes` taken out. */
+const without = (css: string, prefixes: string[]) =>
+  css.replace(new RegExp(`(?:${prefixes.map(esc).join("|")})[ \\t{][^{}]*\\{[^{}]*\\}\\s*`, "g"), "").trim();
+
+/** Replaces the front matter's CSS in `lines`; false if it is written in a way not handled here. */
+function putCss(lines: string[], change: (css: string) => string): boolean {
+  const now = lines.join("\n");
+  const css = readCss(now);
+  if (css === null) return false;
+  lines.splice(0, lines.length, ...writeCss(now, change(css).trim()).split("\n"));
+  return true;
+}
+
 /**
- * A colour as CSS rules in the front matter, for the parts under one class `prefix`: `shapes`
- * are filled, and `text` gets a readable colour (by `textProp`, "fill" for SVG text). Used where
- * Mermaid's own theme colours are lightened, darkened or share one text colour, so a dark
- * colour would get dark text.
+ * A colour as CSS rules in the front matter, for the parts whose selectors start with one of
+ * `prefixes` (the first is the one filled). Used where Mermaid's own theme colours are
+ * lightened, darkened or share one text colour, so a dark colour would get dark text.
  */
-function cssColour(code: string, prefix: string, shapes: string[], text: string, textProp: "fill" | "color"): Field {
-  const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const mine = new RegExp(`${esc(prefix)} [^{}]*\\{[^{}]*\\}\\s*`, "g");
-  const value = new RegExp(`${esc(prefix)} ${esc(shapes[0])}[^{]*\\{ fill: (#[0-9a-fA-F]{3,8})`).exec(readCss(code) ?? "")?.[1] ?? "";
+function cssColour(code: string, prefixes: string[], rules: (v: string) => string, label = "Colour"): Field {
+  const value = new RegExp(`${esc(prefixes[0])} [^{]*\\{ fill: (#[0-9a-fA-F]{3,8})`).exec(readCss(code) ?? "")?.[1] ?? "";
   return {
-    key: "colour", label: "Colour", kind: "colour", value, swatches: "fill",
-    set: (lines, v) => {
-      const now = lines.join("\n");
-      const css = readCss(now);
-      if (css === null || v && !/^#[0-9a-fA-F]{3,8}$/.test(v)) return false;
-      const rules = v
-        ? `${shapes.map((s) => `${prefix} ${s}`).join(", ")} { fill: ${v} !important; stroke: ${v} !important; } ${prefix} ${text} { ${textProp}: ${textColorFor(v)} !important; }`
-        : "";
-      const next = writeCss(now, `${css.replace(mine, "").trim()} ${rules}`.trim());
-      lines.splice(0, lines.length, ...next.split("\n"));
-      return true;
-    },
+    key: "colour", label, kind: "colour", value, swatches: "fill",
+    set: (lines, v) => (!v || HEX.test(v)) && putCss(lines, (css) => `${without(css, prefixes)} ${v ? rules(v) : ""}`),
   };
 }
 
 /** A kanban column's colour. Mermaid numbers columns from 1. */
-const columnColour = (code: string, n: number) => cssColour(code, `.section-${n + 1}`, ["rect"], ".cluster-label", "color");
+const columnColour = (code: string, n: number) => {
+  const at = `.section-${n + 1}`;
+  return cssColour(code, [at], (v) => fillRules(at, ["rect"], [[".cluster-label", "color"]], v));
+};
 
 /**
  * A timeline section's colour (or a period's, in a timeline without sections), with its
  * periods and events. Mermaid numbers them from -1, and reuses its 12 colours after that.
  */
-const timelineColour = (code: string, n: number) =>
-  cssColour(code, `.timeline-node.section-${n - 1}`, ["rect", "path", "circle"], "text", "fill");
+const timelineColour = (code: string, n: number) => {
+  const at = `.timeline-node.section-${n - 1}`;
+  return cssColour(code, [at], (v) => fillRules(at, ["rect", "path", "circle"], [["text", "fill"]], v));
+};
 
 function readKanban(code: string, body: Line[]): Item[] {
   const items: Item[] = [];
@@ -314,18 +331,83 @@ function writeMindNode(name: string, shape: string, text: string): string | null
   return `${name}${open}${inner}${close}`;
 }
 
-function readMindmap(body: Line[]): Item[] {
-  return body.slice(1).filter((l) => !l.text.startsWith("::")).map((line, n) => {
+const MIND_SHAPE_PARTS = ["rect", "path", "circle", "polygon"];
+const MIND_TEXT: [string, "fill" | "color"][] = [["text", "fill"], ["span", "color"]];
+/** The class that colours one idea: its colour, without the #. */
+const MIND_CLASS = /(^|\s)mf-c([0-9a-fA-F]{3,8})(?=\s|$)/;
+
+/**
+ * Brings the CSS for one-idea colours in line with the class lines: a rule for each colour in
+ * use, and none for the rest. `g.` makes these win over a branch's colour.
+ */
+function syncMindClasses(lines: string[]): boolean {
+  const used = new Set<string>();
+  for (const l of lines) {
+    const t = l.trim();
+    if (t.startsWith(":::")) for (const m of t.slice(3).matchAll(new RegExp(MIND_CLASS, "g"))) used.add(m[2].toLowerCase());
+  }
+  return putCss(lines, (css) => [
+    without(css, ["g.mindmap-node.mf-c"]).replace(/g\.mindmap-node\.mf-c[^{}]*\{[^{}]*\}\s*/g, "").trim(),
+    ...[...used].map((hex) => fillRules(`g.mindmap-node.mf-c${hex}`, MIND_SHAPE_PARTS, MIND_TEXT, `#${hex}`)),
+  ].join(" "));
+}
+
+/** One idea's colour, as a class on the `:::` line after it. */
+function ideaColour(line: Line, decorations: Line[]): Field {
+  const classLine = decorations.find((d) => d.text.startsWith(":::"));
+  const hex = classLine ? MIND_CLASS.exec(classLine.text.slice(3))?.[2] : undefined;
+  return {
+    key: "colour", label: "Colour", kind: "colour", value: hex ? `#${hex.toLowerCase()}` : "", swatches: "fill",
+    set: (lines, v) => {
+      if (v && !HEX.test(v)) return false;
+      const mine = v ? `mf-c${v.slice(1).toLowerCase()}` : "";
+      if (classLine) {
+        const others = classLine.text.slice(3).replace(new RegExp(MIND_CLASS, "g"), " ").trim();
+        const classes = [others, mine].filter(Boolean).join(" ");
+        if (classes) put(lines, classLine, `:::${classes}`);
+        else lines.splice(classLine.i, 1);
+      } else if (mine) {
+        lines.splice(line.i + 1, 0, `${line.indent}:::${mine}${lines[line.i].endsWith("\r") ? "\r" : ""}`);
+      }
+      return syncMindClasses(lines);
+    },
+  };
+}
+
+/**
+ * A top-level idea's colour, which is its whole branch's: the ideas under it and the lines
+ * joining them. Mermaid numbers branches from 0 and reuses its 11 colours after that.
+ */
+function branchColour(code: string, n: number): Field {
+  const node = `.mindmap-node.section-${n}`, edge = `.section-edge-${n}`;
+  return cssColour(code, [node, edge], (v) => `${fillRules(node, MIND_SHAPE_PARTS, MIND_TEXT, v)} ${edge} { stroke: ${v} !important; }`, "Branch");
+}
+
+function readMindmap(code: string, body: Line[]): Item[] {
+  // Each idea with the "::" lines (icon, classes) that follow it.
+  const ideas: { line: Line; decorations: Line[] }[] = [];
+  for (const line of body.slice(1)) {
+    if (line.text.startsWith("::")) ideas[ideas.length - 1]?.decorations.push(line);
+    else ideas.push({ line, decorations: [] });
+  }
+  // An idea's parent is the nearest one above it with less indent.
+  const stack: { indent: number; root: boolean }[] = [];
+  let branches = 0;
+  return ideas.map(({ line, decorations }, n) => {
+    while (stack.length && stack[stack.length - 1].indent >= line.indent.length) stack.pop();
+    const topLevel = n > 0 && stack.length === 1 && stack[0].root;
+    stack.push({ indent: line.indent.length, root: n === 0 });
     const node = readMindNode(line.text);
     const write = (shape: string, text: string) => spot(line, 0, line.text.length, () => writeMindNode(node.name, shape, text));
-    return {
-      id: `node:${n}`, heading: `${n === 0 ? "Centre" : "Idea"} "${node.text}"`, text: node.text,
-      fields: [
-        text("text", "Text", node.text, (lines, v) => write(node.shape, v)(lines, v)),
-        { key: "shape", label: "Shape", kind: "choice", value: node.shape, options: MIND_CHOICES,
-          set: (lines, v) => MIND_CHOICES.some(([k]) => k === v) && write(v, node.text)(lines, v) },
-      ],
-    };
+    const fields: Field[] = [
+      text("text", "Text", node.text, (lines, v) => write(node.shape, v)(lines, v)),
+      { key: "shape", label: "Shape", kind: "choice", value: node.shape, options: MIND_CHOICES,
+        set: (lines, v) => MIND_CHOICES.some(([k]) => k === v) && write(v, node.text)(lines, v) },
+    ];
+    if (!topLevel) fields.push(ideaColour(line, decorations));
+    else if (branches < 11) fields.push(branchColour(code, branches));
+    if (topLevel) branches++;
+    return { id: `node:${n}`, heading: `${n === 0 ? "Centre" : "Idea"} "${node.text}"`, text: node.text, fields };
   });
 }
 
@@ -467,7 +549,7 @@ function read(code: string): Item[] {
     case "treeview": return readLines(body, () => "Item", false);
     case "fishbone": return readLines(body, (n) => (n === 0 ? "Problem" : "Cause"), false);
     case "architecture": return readArchitecture(body);
-    case "mindmap": return readMindmap(body);
+    case "mindmap": return readMindmap(code, body);
     case "git": return readGit(code, body);
     case "sankey": return readSankey(body);
     default: return [];
