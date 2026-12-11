@@ -5,27 +5,51 @@ mod github;
 mod images;
 mod links;
 
-use tauri::Manager;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use tauri::{Emitter, Manager};
 use tauri_plugin_fs::FsExt;
 
-/// Markdown files passed on the command line (e.g. double-clicked in Explorer, or
-/// "Open with"). Each is added to the file-system scope so the UI may read it.
-#[tauri::command]
-fn launch_files(app: tauri::AppHandle) -> Vec<String> {
-    let mut out = Vec::new();
-    for arg in std::env::args().skip(1) {
-        let path = std::path::PathBuf::from(&arg);
-        let is_md = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| matches!(e.to_lowercase().as_str(), "md" | "markdown" | "mdx" | "txt"))
-            .unwrap_or(false);
-        if path.is_file() && is_md {
-            let _ = app.fs_scope().allow_file(&path);
-            out.push(arg);
-        }
+/// Notes waiting for the page to open them: those the app was started with, then any sent by
+/// a later launch (see the single-instance plugin in `run`).
+#[derive(Default)]
+struct PendingFiles(Mutex<Vec<String>>);
+
+/// The notes among `args` (a command line without the program itself). A relative path is
+/// taken from `cwd`, the folder the launch came from.
+fn note_args<I: IntoIterator<Item = String>>(args: I, cwd: &Path) -> Vec<PathBuf> {
+    args.into_iter()
+        .map(|arg| {
+            let path = PathBuf::from(arg);
+            if path.is_relative() { cwd.join(path) } else { path }
+        })
+        .filter(|path| {
+            let is_md = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| matches!(e.to_lowercase().as_str(), "md" | "markdown" | "mdx" | "txt"))
+                .unwrap_or(false);
+            is_md && path.is_file()
+        })
+        .collect()
+}
+
+/// Queues notes for the page, each added to the file-system scope so the UI may read it.
+fn queue_files(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
+    let state = app.state::<PendingFiles>();
+    let mut pending = state.0.lock().unwrap_or_else(|e| e.into_inner());
+    for path in paths {
+        let _ = app.fs_scope().allow_file(&path);
+        pending.push(path.to_string_lossy().into_owned());
     }
-    out
+}
+
+/// Markdown files to open: those passed on the command line (double-clicked in Explorer, or
+/// "Open with"), then any sent since by another launch. Each is handed over once.
+#[tauri::command]
+fn launch_files(state: tauri::State<'_, PendingFiles>) -> Vec<String> {
+    std::mem::take(&mut *state.0.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// The window starts hidden so no blank frame shows while the page loads; the UI calls this
@@ -115,7 +139,21 @@ fn mac_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wr
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // First, so a second launch hands over its notes and quits before anything else starts.
+    // The running app queues them, tells the page and comes to the front.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+        queue_files(app, note_args(argv.into_iter().skip(1), Path::new(&cwd)));
+        let _ = app.emit("open-files", ());
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+    }));
+    builder
+        .manage(PendingFiles::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         // Opens web links in the default browser, from Rust only (links::open_link asks first).
@@ -146,6 +184,9 @@ pub fn run() {
             // see access.rs) and delete recovery drafts nobody came back for.
             access::restore(app.handle());
             drafts::expire_old(app.handle());
+            if let Ok(cwd) = std::env::current_dir() {
+                queue_files(app.handle(), note_args(std::env::args().skip(1), &cwd));
+            }
             create_main_window(app)?;
             // In-app updates: the updater checks GitHub releases (see tauri.conf.json); the process
             // plugin restarts the app once an update is installed.
@@ -181,7 +222,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::allowed_navigation;
+    use super::{allowed_navigation, note_args};
 
     fn ok(u: &str) -> bool {
         allowed_navigation(&tauri::Url::parse(u).unwrap())
@@ -205,6 +246,18 @@ mod tests {
         assert!(!ok("file:///C:/Windows/win.ini"));
         assert!(!ok("javascript:alert(1)"));
         assert!(!ok("data:text/html,<script>alert(1)</script>"));
+    }
+
+    #[test]
+    fn only_existing_notes_are_opened() {
+        let dir = std::env::temp_dir().join(format!("mf-note-args-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.md"), "# a").unwrap();
+        std::fs::write(dir.join("b.exe"), "").unwrap();
+        let args = ["a.md", "b.exe", "missing.md", "--flag"].map(String::from);
+        let found = note_args(args, &dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found, vec![dir.join("a.md")]);
     }
 
     #[test]

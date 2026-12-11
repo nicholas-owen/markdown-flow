@@ -140,10 +140,18 @@ export async function listDir(dir: string): Promise<TreeEntry[]> {
   return sortEntries(entries);
 }
 
-/** Markdown files passed on the command line (double-click / "Open with"). */
+/** Markdown files to open: from the command line (double-click / "Open with"), then any
+ *  sent by a later launch. Each is handed over once. */
 export async function launchFiles(): Promise<string[]> {
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<string[]>("launch_files");
+}
+
+/** Calls `onFiles` whenever another launch (a note double-clicked while the app is running)
+ *  sends notes to open. Returns a function that stops listening. */
+export async function onLaunchFiles(onFiles: () => void): Promise<() => void> {
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen("open-files", onFiles);
 }
 
 export const confirmDiscard = (message: string): Promise<boolean> =>

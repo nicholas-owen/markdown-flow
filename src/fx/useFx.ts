@@ -20,8 +20,8 @@ function read(): FxMode {
     if (v === "on") return "dots"; // value written by the earlier on/off toggle
     if (v === "off") return "off";
   } catch { /* ignore */ }
-  // Nothing saved: dots, unless the OS asks for reduced motion.
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "off" : "dots";
+  // Nothing saved: off, which leaves the processor idle. An animation is one click away.
+  return "off";
 }
 
 /** Which background animation is showing. */

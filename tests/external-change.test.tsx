@@ -33,6 +33,7 @@ vi.mock("../src/workspace/fs", () => ({
   pickFolder: async () => null,
   listDir: async () => [],
   launchFiles: async () => [],
+  onLaunchFiles: async () => () => {},
   confirmDiscard: async () => true,
   pickFileWeb: async () => null,
   downloadWeb: () => {},

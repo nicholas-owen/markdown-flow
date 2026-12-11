@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WELCOME } from "./welcome";
 import {
-  baseName, confirmAsk, confirmDiscard, downloadWeb, isTauri, launchFiles, pickFilePath, pickFileWeb,
+  baseName, confirmAsk, confirmDiscard, downloadWeb, isTauri, launchFiles, onLaunchFiles, pickFilePath, pickFileWeb,
   pickFolder, pickSavePath, readText, writeText, isSaveConflict, rememberAccess, drafts,
 } from "./fs";
 import { isRemotePath } from "./backends";
@@ -317,6 +317,26 @@ Save a copy on this computer instead?`,
       setRestored(true);
     })();
   }, [openPath]);
+
+  // Notes double-clicked while the app is already running come here, not to a second window.
+  useEffect(() => {
+    if (!restored || !isTauri()) return;
+    let stop: (() => void) | null = null;
+    let gone = false;
+    const take = async () => {
+      try {
+        for (const p of await launchFiles()) {
+          try { await openPath(p); } catch { /* unreadable: skip it */ }
+        }
+      } catch { /* the app is closing */ }
+    };
+    void onLaunchFiles(() => void take()).then((un) => {
+      if (gone) { un(); return; }
+      stop = un;
+      void take(); // any sent before this listener was ready
+    });
+    return () => { gone = true; stop?.(); };
+  }, [restored, openPath]);
 
   // Persist the session shortly after any change. Unsaved text goes to draft files (crash
   // recovery), never into localStorage; drafts of tabs that were saved or closed are deleted.
