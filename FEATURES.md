@@ -127,7 +127,7 @@ Notes are left out of exports and the word count, and other Markdown viewers hid
 - If a file changes on disk while you have unsaved edits, you choose between the disk version and yours. A save never overwrites a change made outside the app.
 - Saving is safe: the new version is written in full before it replaces the old one, so a crash or a full disk never leaves half a file.
 - The app opens notes (`.md`, `.markdown`, `.mdx`, `.txt`) up to 20 MB. It will not open or save files inside folders such as `.git`, `.ssh` or `.vscode`, and saves only notes and exports.
-- The installed app can open `.md` and `.markdown` files directly.
+- The installed app can open `.md` and `.markdown` files directly. Opening another one while the app is running adds it as a tab in the same window.
 
 ## Linking and properties
 
@@ -155,7 +155,7 @@ Repositories open **read-only** for now: you can browse, search and read them. S
 ## Appearance and settings
 
 - **Themes:** light, dark or follow your system, from the purple **M** at the top left.
-- **Animated backgrounds:** several to choose from, or none. They start off if your system asks for reduced motion.
+- **Animated backgrounds:** several to choose from, or none. They start off, so the app uses almost no processor time until you pick one.
 - **Side panel:** `Ctrl+\` shows or hides it.
 - **Settings** (`Ctrl+,`, or **Settings…** in the M menu): autosave, diagram layout, privacy, updates and the shortcut list.
 
