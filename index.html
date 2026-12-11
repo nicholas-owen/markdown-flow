@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ah3xJeMU+yayDPsfdLUlBCuMkwDcKgyRwRQ1QdtLl3Q='; style-src 'self'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>markdown-flow — Local-first visual Markdown editor</title>
+    <meta
+      name="description"
+      content="A fast, local-first visual Markdown editor for Windows, macOS and Linux. Write in Visual, Source, or Split view, edit 26 Mermaid diagram types by clicking, and keep ordinary .md files on your disk."
+    />
+    <link rel="canonical" href="https://nicholas-owen.github.io/markdown-flow/" />
+    <meta name="theme-color" content="#0c0d11" />
+
+    <!-- Link previews (Slack, Discord, Mastodon, LinkedIn, X) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="markdown-flow" />
+    <meta property="og:title" content="markdown-flow — Local-first visual Markdown editor" />
+    <meta
+      property="og:description"
+      content="Write in Visual, Source, or Split view, edit 26 Mermaid diagram types by clicking, and keep ordinary .md files on your own disk."
+    />
+    <meta property="og:url" content="https://nicholas-owen.github.io/markdown-flow/" />
+    <meta property="og:image" content="https://nicholas-owen.github.io/markdown-flow/og-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="markdown-flow: Ordinary .md files. Flowing into form. A local-first visual Markdown editor for Windows, macOS and Linux."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+
+    <!-- Apply a saved light theme before first paint, so light-mode visitors see no dark flash.
+         The build hashes this script into the Content-Security-Policy (vite.config.mjs). -->
+    <script>
+      try {
+        if (localStorage.getItem("mf-theme") === "light") {
+          document.documentElement.dataset.theme = "light";
+        }
+      } catch (e) {}
+    </script>
+    <script type="module" crossorigin src="/markdown-flow/assets/index-CiYgD1_Y.js"></script>
+    <link rel="stylesheet" crossorigin href="/markdown-flow/assets/index-C3CrbJUD.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
