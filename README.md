@@ -66,7 +66,7 @@ Choose **GitHub** in the M menu, or **Open GitHub Repo** in the toolbar, to sign
 
 ### Editing diagrams visually
 
-In the Visual view, every Mermaid diagram type except Venn can be edited by clicking it. Click a shape, connector, slice, bar, task or label to open a small picker for its text, numbers and colours; **double-click** to type text in place. [FEATURES.md](FEATURES.md#editing-by-clicking) lists what each type offers.
+In the Visual view, every Mermaid diagram type can be edited by clicking it. Click a shape, connector, slice, bar, task or label to open a small picker for its text, numbers and colours; **double-click** to type text in place. [FEATURES.md](FEATURES.md#editing-by-clicking) lists what each type offers.
 
 - **Flowcharts and swimlanes:** change a shape's shape, fill, outline and border, connect it to another shape, or group shapes into a titled box. Click a connector (or its label) to set its text, colour and style, or delete it.
 - **State, class, entity relationship and sequence diagrams:** change text, add connectors (or messages) with **Connect to…**, and change a connector's text, arrow type or ends. A renamed box keeps its name in the code and gets new display text.

@@ -1,6 +1,6 @@
 /**
- * Text editing for diagrams that are mostly labels: timeline, kanban, user journey, tree view,
- * fishbone and architecture. Each clickable part has an id such as "task:2", and a few fields;
+ * Editing for diagrams that are mostly labels: timeline, kanban, user journey, tree view,
+ * fishbone, architecture, mindmap, git, Sankey and Venn. Each clickable part has an id such as "task:2", and a few fields;
  * every field knows the spot in its line where its value is written.
  */
 import { put, statements, type ChartField, type ChartPart } from "./mermaidCharts";
@@ -8,7 +8,7 @@ import { getThemeVariable, setThemeVariable } from "./mermaidInit";
 import { readCss, writeCss } from "./mermaidSequenceStyle";
 import { textColorFor } from "./mermaidStyle";
 
-export type LabelType = "timeline" | "kanban" | "journey" | "treeview" | "fishbone" | "architecture" | "mindmap" | "git" | "sankey";
+export type LabelType = "timeline" | "kanban" | "journey" | "treeview" | "fishbone" | "architecture" | "mindmap" | "git" | "sankey" | "venn";
 
 type Line = ReturnType<typeof statements>["body"][number];
 
@@ -23,6 +23,7 @@ export function labelType(head: string): LabelType | null {
   if (/^mindmap\b/.test(head)) return "mindmap";
   if (/^gitGraph\b/.test(head)) return "git";
   if (/^sankey(-beta)?\b/.test(head)) return "sankey";
+  if (/^venn-beta\b/.test(head)) return "venn";
   return null;
 }
 
@@ -540,6 +541,112 @@ function readSankey(body: Line[]): Item[] {
   ];
 }
 
+// ---- Venn: sets and overlaps (label, size, colour), the text placed in them, and the title.
+
+const VENN_ID = String.raw`(?:"[^"]*"|[A-Za-z_][A-Za-z0-9\-_]*)`;
+const VENN_IDS = String.raw`${VENN_ID}(?:\s*,\s*${VENN_ID})*`;
+const VENN_LABEL = String.raw`\[(?:"[^"]*"|[^\]"]+)\]`;
+const VENN_NUM = String.raw`[+-]?(?:\d+(?:\.\d+)?|\.\d+)`;
+/** set/union: ids, then an optional [label] and ": size". */
+const VENN_AREA = new RegExp(String.raw`^(set|union)(\s+)(${VENN_IDS})(\s*)(${VENN_LABEL})?(\s*:\s*(${VENN_NUM}))?\s*$`);
+/** text: the area's ids (unless indented under a set), then the item's id or "text", then an optional [label]. */
+const VENN_TEXT = new RegExp(String.raw`^text\s+(?:(${VENN_IDS})\s+)?("[^"]*"|${VENN_NUM}|[A-Za-z_][A-Za-z0-9\-_]*)(\s*)(${VENN_LABEL})?\s*$`);
+const VENN_STYLE = new RegExp(String.raw`^style\s+(${VENN_IDS})\s+(.+)$`);
+
+/** An area's key, as Mermaid matches styles and text to areas: its sets, unquoted and sorted. */
+const vennKey = (ids: string) => ids.split(",").map((id) => unquote(id.trim())).sort().join("|");
+const vennLabel = (bracket: string | undefined) => (bracket ? unquote(bracket.slice(1, -1)) : "");
+/** A label in brackets, quoted (so it can hold anything but a double quote). */
+const vennBracket = (v: string) => `["${oneLine(v).replace(/"/g, "'")}"]`;
+
+/** The `style` statement's fields for one area, from its last style line. */
+function vennStyle(body: Line[], key: string): { line?: Line; fields: [string, string][] } {
+  const line = [...body].reverse().find((l) => { const m = VENN_STYLE.exec(l.text); return m && vennKey(m[1]) === key; });
+  if (!line) return { fields: [] };
+  const fields = VENN_STYLE.exec(line.text)![2].split(/,(?![^(]*\))/).map((f) => f.split(":").map((x) => x.trim()) as [string, string]);
+  return { line, fields: fields.filter((f) => f.length === 2 && f[0]) };
+}
+
+/**
+ * An area's fill. On a set Mermaid draws it faintly, with a full outline and darker text; on an
+ * overlap it is solid, so the text is given a readable colour too.
+ */
+function vennColour(body: Line[], key: string, ids: string, overlap: boolean): Field {
+  const style = vennStyle(body, key);
+  const fill = style.fields.find(([k]) => k === "fill")?.[1] ?? "";
+  return {
+    key: "colour", label: "Colour", kind: "colour", value: HEX.test(fill) ? fill.toLowerCase() : "", swatches: "fill",
+    set: (lines, v) => {
+      if (v && !HEX.test(v)) return false;
+      if (!HEX.test(fill) && fill) return false; // an rgb() or named fill: left to the code
+      const drop = overlap ? ["fill", "color"] : ["fill"];
+      const kept = style.fields.filter(([k]) => !drop.includes(k));
+      const next: [string, string][] = v ? [["fill", v], ...(overlap ? [["color", textColorFor(v)] as [string, string]] : []), ...kept] : kept;
+      const text = next.map(([k, x]) => `${k}: ${x}`).join(", ");
+      if (style.line) {
+        if (text) put(lines, style.line, `style ${VENN_STYLE.exec(style.line.text)![1]} ${text}`);
+        else lines.splice(style.line.i, 1);
+      } else if (text) {
+        const last = body[body.length - 1];
+        lines.splice(last.i + 1, 0, `${body[1]?.indent ?? "    "}style ${ids} ${text}${lines[last.i].endsWith("\r") ? "\r" : ""}`);
+      }
+      return true;
+    },
+  };
+}
+
+function readVenn(body: Line[]): Item[] {
+  const items: Item[] = [];
+  let sets = 0, unions = 0, texts = 0;
+  for (const line of body.slice(1)) {
+    const t = line.text;
+    if (/^title\s/.test(t)) {
+      const item = afterKeyword(line, "title", "Title", (v) => (oneLine(v) && !/[#;]/.test(v) ? oneLine(v) : null));
+      item.fields[0].label = "Title";
+      items.push(item);
+      continue;
+    }
+    const area = VENN_AREA.exec(t);
+    if (area) {
+      const [, word, gap, ids, space, bracket, , size] = area;
+      const key = vennKey(ids);
+      const overlap = word === "union";
+      const id = overlap ? `union:${unions++}` : `set:${sets++}`;
+      const shown = vennLabel(bracket) || (overlap ? "" : unquote(ids));
+      const rewrite = (label: string, sz: string) => `${word}${gap}${ids}${label ? space : ""}${label}${sz ? `: ${sz}` : ""}`;
+      const writeLabel = bracket ?? "", writeSize = size ?? "";
+      items.push({
+        id, heading: `${overlap ? "Overlap" : "Set"} "${shown || ids.replace(/\s/g, "")}"`, text: shown, fields: [
+          text("text", "Label", vennLabel(bracket), (lines, v) => { put(lines, line, rewrite(oneLine(v) ? vennBracket(v) : "", writeSize)); return true; }),
+          { key: "size", label: "Size", kind: "number", value: writeSize, min: 0,
+            set: (lines, v) => { if (v.trim() && !(Number(v) > 0)) return false; put(lines, line, rewrite(writeLabel, v.trim())); return true; } },
+          vennColour(body, key, ids, overlap),
+        ],
+      });
+      continue;
+    }
+    const item = VENN_TEXT.exec(t);
+    if (item) {
+      const [, , name, , bracket] = item;
+      const shown = vennLabel(bracket) || unquote(name);
+      items.push({
+        id: `text:${texts++}`, heading: `Text "${shown}"`, text: shown,
+        fields: [text("text", "Text", shown, (lines, v) => {
+          const clean = oneLine(v);
+          if (!clean) return false;
+          // Lines are trimmed, so the label (or else the name) ends the line. A quoted name is
+          // the text itself; a plain name is an id, and gets a label after it.
+          if (bracket) put(lines, line, t.slice(0, -bracket.length) + vennBracket(clean));
+          else if (name.startsWith('"')) put(lines, line, `${t.slice(0, -name.length)}"${clean.replace(/"/g, "'")}"`);
+          else put(lines, line, t + vennBracket(clean));
+          return true;
+        })],
+      });
+    }
+  }
+  return items;
+}
+
 function read(code: string): Item[] {
   const { body } = statements(code);
   switch (labelType(body[0]?.text ?? "")) {
@@ -552,6 +659,7 @@ function read(code: string): Item[] {
     case "mindmap": return readMindmap(code, body);
     case "git": return readGit(code, body);
     case "sankey": return readSankey(body);
+    case "venn": return readVenn(body);
     default: return [];
   }
 }
@@ -571,6 +679,42 @@ export function setLabelField(code: string, id: string, key: string, value: stri
 /** The parts in order, to check that a change kept them all. */
 export function labelShape(code: string): string {
   return read(code).map((i) => i.id.replace(/:.*/, "")).join(",");
+}
+
+/** Tags a drawn Venn diagram: sets and overlaps by the sets they name, text in drawing order. */
+function markVenn(code: string, items: Item[], out: Element, mark: (el: Element | null | undefined, id: string, name: string) => void) {
+  const squash = (x: string | null | undefined) => (x ?? "").replace(/\s+/g, "");
+  const title = items.find((i) => i.id === "title");
+  const drawnTitle = out.querySelector("text.venn-title");
+  if (title && drawnTitle && squash(drawnTitle.textContent) === squash(title.text)) mark(drawnTitle, "title", title.heading);
+
+  // Each area's key, and each text item's area, as the code gives them.
+  const areaIds: Record<string, string> = {};
+  const textAreas: string[] = [];
+  let sets = 0, unions = 0, current = "";
+  for (const line of statements(code).body.slice(1)) {
+    const area = VENN_AREA.exec(line.text);
+    if (area) {
+      current = vennKey(area[3]);
+      areaIds[area[1] === "union" ? `union:${unions++}` : `set:${sets++}`] = current;
+      continue;
+    }
+    const text = VENN_TEXT.exec(line.text);
+    if (text) textAreas.push(text[1] && !line.indent ? vennKey(text[1]) : current);
+  }
+  for (const g of out.querySelectorAll("g[data-venn-sets]")) {
+    const key = (g.getAttribute("data-venn-sets") ?? "").split("_").sort().join("|");
+    const id = Object.keys(areaIds).find((k) => areaIds[k] === key);
+    const item = id && items.find((i) => i.id === id);
+    if (item) mark(g, item.id, item.heading);
+  }
+  // Text is drawn area by area, in the order each area first has text, keeping the code's order within one.
+  const texts = items.filter((i) => i.id.startsWith("text:"));
+  const order = [...new Set(textAreas)].flatMap((key) => texts.filter((_, n) => textAreas[n] === key));
+  const drawn = [...out.querySelectorAll(".venn-text-node")];
+  if (drawn.length === order.length && drawn.every((el, n) => squash(el.textContent) === squash(order[n].text))) {
+    drawn.forEach((el, n) => mark(el.closest("foreignObject") ?? el, order[n].id, order[n].heading));
+  }
 }
 
 /** Tags the drawn labels with their part ids, where the drawing matches the source. */
@@ -625,6 +769,8 @@ export function markLabels(code: string, out: Element, mark: (el: Element | null
       }
       break;
     case "git": markGit(code, items, out, mark);
+      break;
+    case "venn": markVenn(code, items, out, mark);
       break;
     case "sankey": {
       const nodes = items.filter((i) => i.id.startsWith("node:"));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartPart, chartShape, chartType, setChartField } from "../src/editor/mermaidCharts";
+import { chartPart, chartShape, chartType, markChart, setChartField } from "../src/editor/mermaidCharts";
 
 const ctx = { seriesColours: [] };
 const set = (code: string, id: string, key: string, value: string) => setChartField(code, id, key, value, ctx);
@@ -259,5 +259,87 @@ describe("sankey", () => {
     expect(set(sk, "flow:2", "value", "12.5")).toContain('"Food, fresh",Lunch,12.5');
     expect(set(sk, "flow:0", "value", "0")).toBeNull();
     expect(set(sk, "flow:0", "value", "x")).toBeNull();
+  });
+});
+
+describe("venn", () => {
+  const venn = [
+    "venn-beta", "    title Skills", '    set A["Writers"]: 10', "    set B", '    union A,B["Both"]: 3',
+    '    text "Novels"', 'text A,B note["Docs"]', 'text B "Python"', "    style A,B fill: rgb(1, 2, 3)",
+  ].join("\n");
+
+  it("reads the title, sets, overlaps and text, with indented text belonging to the set above", () => {
+    expect(chartShape(venn)).toBe("title,set,set,union,text,text,text");
+    expect(values(venn, "set:0")).toEqual({ text: "Writers", size: "10", colour: "" });
+    expect(chartPart(venn, "set:1")?.title).toBe('Set "B"');
+    expect(values(venn, "union:0")).toEqual({ text: "Both", size: "3", colour: "" });
+    expect(["text:0", "text:1", "text:2"].map((id) => values(venn, id).text)).toEqual(["Novels", "Docs", "Python"]);
+  });
+
+  it("changes labels and sizes, adding or dropping them", () => {
+    expect(set(venn, "set:1", "text", "Coders")).toContain('    set B["Coders"]\n');
+    expect(set(venn, "set:0", "text", "")).toContain("    set A: 10\n");
+    expect(set(venn, "union:0", "size", "")).toContain('    union A,B["Both"]\n');
+    expect(set(venn, "set:1", "size", "4")).toContain("    set B: 4\n");
+    expect(set(venn, "set:1", "size", "0")).toBeNull();
+    expect(set(venn, "set:0", "text", 'Say "hi"')).toContain(`    set A["Say 'hi'"]: 10`);
+    expect(set(venn, "title", "text", "Who")).toContain("    title Who\n");
+    expect(set(venn, "title", "text", "a # b")).toBeNull();
+  });
+
+  it("changes text, as the quoted text itself or as a label", () => {
+    expect(set(venn, "text:0", "text", "Poems")).toContain('    text "Poems"\n');
+    expect(set(venn, "text:1", "text", "Manuals")).toContain('text A,B note["Manuals"]\n');
+    expect(set("venn-beta\nset A\ntext A item", "text:0", "text", "An item")).toBe('venn-beta\nset A\ntext A item["An item"]');
+  });
+
+  it("colours a set faintly and an overlap solidly with readable text, with a style line", () => {
+    const plain = venn.replace("    style A,B fill: rgb(1, 2, 3)", "");
+    const blue = set(plain, "set:0", "colour", "#1864ab")!;
+    expect(blue.trimEnd().split("\n").pop()).toBe("    style A fill: #1864ab");
+    expect(values(blue, "set:0").colour).toBe("#1864ab");
+    const both = set(plain, "union:0", "colour", "#1864ab")!;
+    expect(both.trimEnd().split("\n").pop()).toBe("    style A,B fill: #1864ab, color: #ffffff");
+    expect(set(both, "union:0", "colour", "#ffe066")).toContain("    style A,B fill: #ffe066, color: #1a1b25");
+    expect(set(both, "union:0", "colour", "")).toBe(plain);
+    // Other style fields stay; a fill written as rgb() is left to the code.
+    expect(set("venn-beta\nset A\nstyle A stroke: #000000", "set:0", "colour", "#c92a2a")).toBe("venn-beta\nset A\nstyle A fill: #c92a2a, stroke: #000000");
+    expect(set(venn, "union:0", "colour", "#c92a2a")).toBeNull();
+  });
+
+  it("tags the drawn sets, overlaps and text, text in the order Mermaid draws it", () => {
+    const host = document.createElement("div");
+    host.innerHTML = `<svg><text class="venn-title">Skills</text>
+      <g class="venn-area venn-circle" data-venn-sets="A"><path/><text>Writers</text></g>
+      <g class="venn-area venn-circle" data-venn-sets="B"><path/><text>B</text></g>
+      <g class="venn-area venn-intersection" data-venn-sets="A_B"><path/><text>Both</text></g>
+      <g class="venn-text-nodes">
+        <g class="venn-text-area"><foreignObject><span class="venn-text-node">Novels</span></foreignObject></g>
+        <g class="venn-text-area"><foreignObject><span class="venn-text-node">Docs</span></foreignObject></g>
+        <g class="venn-text-area"><foreignObject><span class="venn-text-node">Python</span></foreignObject></g>
+      </g></svg>`;
+    markChart(venn, host);
+    const tagged = () => [...host.querySelectorAll("[data-chart]")].map((e) => `${e.getAttribute("data-chart")}=${e.textContent!.trim()}`);
+    expect(tagged()).toEqual(["title=Skills", "set:0=Writers", "set:1=B", "union:0=Both", "text:0=Novels", "text:1=Docs", "text:2=Python"]);
+  });
+
+  it("pairs text with the drawing area by area, not line by line", () => {
+    // The indented line belongs to set A above it; both B lines are drawn before A's.
+    const code = 'venn-beta\nset A\n    text "two"\nset B\ntext B "one"\ntext B "three"';
+    const host = document.createElement("div");
+    host.innerHTML = `<svg><g class="venn-text-area"><foreignObject><span class="venn-text-node">two</span></foreignObject></g>
+      <g class="venn-text-area"><foreignObject><span class="venn-text-node">one</span></foreignObject>
+      <foreignObject><span class="venn-text-node">three</span></foreignObject></g></svg>`;
+    markChart(code, host);
+    expect([...host.querySelectorAll("[data-chart]")].map((e) => `${e.getAttribute("data-chart")}=${e.textContent}`))
+      .toEqual(["text:0=two", "text:1=one", "text:2=three"]);
+    const moved = 'venn-beta\nset A\nset B\ntext B "one"\ntext A "two"\ntext B "three"';
+    const host2 = document.createElement("div");
+    host2.innerHTML = `<svg><g class="venn-text-area"><foreignObject><span class="venn-text-node">one</span></foreignObject>
+      <foreignObject><span class="venn-text-node">three</span></foreignObject></g>
+      <g class="venn-text-area"><foreignObject><span class="venn-text-node">two</span></foreignObject></g></svg>`;
+    markChart(moved, host2);
+    expect([...host2.querySelectorAll("[data-chart]")].map((e) => `${e.getAttribute("data-chart")}=${e.textContent}`))
+      .toEqual(["text:0=one", "text:2=three", "text:1=two"]);
   });
 });
