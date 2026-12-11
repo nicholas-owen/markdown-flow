@@ -9,6 +9,7 @@
 [![Downloads](https://img.shields.io/github/downloads/nicholas-owen/markdown-flow/total)](https://github.com/nicholas-owen/markdown-flow/releases)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-informational)](#download)
 [![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue)](LICENSE)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25104980.svg)](https://doi.org/10.5281/zenodo.25104980)
 
 A fast, local-first visual Markdown editor for Windows, macOS and Linux. Write in a clean visual editor, in plain Markdown, or both side by side. Your notes stay ordinary `.md` files on your own disk.
 
