@@ -4,6 +4,7 @@ A local-first Markdown editor for Windows, macOS and Linux. Your notes stay ordi
 
 Shortcuts below are for Windows and Linux. On macOS use `Cmd` in place of `Ctrl`, and `Option` in place of `Alt`.
 
+- [Getting started](#getting-started)
 - [Writing](#writing)
 - [Diagrams](#diagrams)
 - [Notes](#notes)
@@ -15,6 +16,14 @@ Shortcuts below are for Windows and Linux. On macOS use `Cmd` in place of `Ctrl`
 - [GitHub repositories](#github-repositories)
 - [Appearance and settings](#appearance-and-settings)
 - [Privacy and updates](#privacy-and-updates)
+
+## Getting started
+
+- **Create or open notes:** `Ctrl+N` starts a new note and `Ctrl+O` opens a single file. **Open folder** (`Ctrl+Shift+O`) shows a folder of notes in the left panel.
+- **Three views:** Source (`Ctrl+1`), Split (`Ctrl+2`) and Visual (`Ctrl+3`).
+- **Settings, themes and backgrounds:** the purple **M** at the top left has light and dark themes, animated backgrounds, GitHub repositories and **Settings…** (also `Ctrl+,`).
+- **Left panels:** the buttons on the left open **Files** (the open folder), **Outline** (this note's headings), **Notes** (the notes in this document), **Properties** (metadata such as tags, saved as YAML at the top of the note) and **Backlinks** (other notes that link here with `[[Note name]]`).
+- **Command palette:** `Ctrl+P` runs any command or jumps to a file; type `#` to jump to a heading.
 
 ## Writing
 

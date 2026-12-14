@@ -23,7 +23,10 @@ export default function Properties({ text, onChange }: Props) {
           <PropertiesEditor text={text} onChange={onChange} startAdding={!has} />
         </Suspense>
       ) : (
-        <button type="button" className="prop-add" onClick={() => setOpen(true)}>+ Add properties</button>
+        <>
+          <p className="muted small">Metadata such as tags, dates or status, saved as YAML front matter at the top of the note.</p>
+          <button type="button" className="prop-add" onClick={() => setOpen(true)}>+ Add properties</button>
+        </>
       )}
     </section>
   );

@@ -21,6 +21,7 @@ export const AUTHOR = {
 
 /** Your links: website, repository, support, ... Each needs a full https:// address. */
 export const LINKS: { label: string; url: string; icon?: "github" }[] = [
+  { label: "Feature guide", url: "https://nicholas-owen.github.io/markdown-flow/#guide" },
   { label: "Source code on GitHub", url: "https://github.com/nicholas-owen/markdown-flow", icon: "github" },
 ];
 
