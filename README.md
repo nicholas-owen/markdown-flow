@@ -31,7 +31,13 @@ Get the installer for your system from the [latest release](https://github.com/n
 markdown-flow is free and open source, and its installers are not signed with a paid code-signing certificate. Your system will warn you the first time. This is expected:
 
 - **Windows:** SmartScreen says "Windows protected your PC". Click **More info**, then **Run anyway**.
-- **macOS:** if the app is blocked, Control-click (right-click) it and choose **Open**, then **Open** again. Or go to **System Settings → Privacy & Security** and click **Open Anyway**.
+- **macOS:** open the `.dmg`, drag markdown-flow into **Applications** and double-click it there. The first time, macOS says the app can't be opened, or "Apple could not verify" it. Click **Done** (or **OK**), then:
+  1. Open **System Settings** (the Apple menu, top left) and choose **Privacy & Security** in the sidebar.
+  2. Scroll down past the privacy list to the **Security** section. There is a line saying markdown-flow was blocked.
+  3. Click **Open Anyway** next to it and confirm with your password or Touch ID.
+  4. Click **Open** in the box that follows. From then on, markdown-flow opens normally.
+
+  The **Open Anyway** button shows only after you have tried to open the app once, and for about an hour afterwards. On macOS 15 (Sequoia) and later, Control-clicking the app and choosing **Open** no longer gets past this warning.
 - **Linux:** make the AppImage executable (`chmod +x markdown-flow*.AppImage`) and run it, or install the `.deb` / `.rpm` with your package manager.
 
 Only download from the official [releases page](https://github.com/nicholas-owen/markdown-flow/releases). The full source is in this repository if you would rather read or build it yourself.
