@@ -65,11 +65,11 @@ export default function Backlinks({ folder, files, idx, activePath, overrides, o
     <section className="backlinks" aria-label="Backlinks">
       <h2 className="label">Backlinks{total ? ` · ${total}` : ""}</h2>
       {!folder ? (
-        <p className="muted small">Open a folder to see which notes link here.</p>
+        <p className="muted small">Open a folder to see other notes that link to this one with [[Note name]].</p>
       ) : !activePath ? (
-        <p className="muted small">Save this note in the folder to see what links to it.</p>
+        <p className="muted small">Save this note in the open folder to see other notes that link to it with [[Note name]].</p>
       ) : results.length === 0 ? (
-        <p className="muted small">{running ? "Looking…" : "No notes link here yet. Link with [[Note name]]."}</p>
+        <p className="muted small">{running ? "Looking…" : "No other notes link here yet. Type [[Note name]] in any note to link to this one."}</p>
       ) : (
         <ul>
           {results.map((r) => (
