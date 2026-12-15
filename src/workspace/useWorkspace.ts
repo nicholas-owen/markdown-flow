@@ -6,6 +6,7 @@ import {
 } from "./fs";
 import { isRemotePath, parseGithubPath } from "./backends";
 import { catchUp, preferProposal, saveToGithub } from "../github/proposals";
+import { GithubError } from "../github/api";
 import { decideExternal, nextUntitledName } from "./logic";
 
 export interface Doc {
@@ -65,6 +66,10 @@ export function useWorkspace() {
     window.clearTimeout(noticeTimer.current);
     noticeTimer.current = window.setTimeout(() => setNotice(null), 6000);
   }, []);
+
+  // Why the last save to GitHub didn't happen, for the strip above the editor: GitHub's reason
+  // in plain words, and where to sign on if single sign-on stopped it.
+  const [saveProblem, setSaveProblem] = useState<{ id: string; message: string; signOnUrl: string | null } | null>(null);
 
   const docsRef = useRef(docs);
   docsRef.current = docs;
@@ -171,7 +176,7 @@ export function useWorkspace() {
       try {
         out = await saveToGithub(d.path, text, d.name);
       } catch (e) {
-        flash(`Not saved to GitHub: ${e instanceof Error ? e.message : String(e)} Your changes are still here.`);
+        setSaveProblem({ id, message: e instanceof Error ? e.message : String(e), signOnUrl: e instanceof GithubError ? e.ssoUrl : null });
         return false;
       }
       switch (out.kind) {
@@ -190,6 +195,7 @@ export function useWorkspace() {
         case "saved": {
           const path = out.path;
           patch(id, (cur) => ({ ...cur, path, savedText: text, conflict: null }));
+          setSaveProblem((p) => (p?.id === id ? null : p));
           flash(out.note ?? `Saved to your proposal “${out.proposal.title}”.`);
           return true;
         }
@@ -475,5 +481,7 @@ export function useWorkspace() {
     /** Compares every open file with its saved copy now, as when the window regains focus. */
     recheck: checkExternal,
     switchVersion,
+    saveProblem,
+    dismissSaveProblem: () => setSaveProblem(null),
   };
 }

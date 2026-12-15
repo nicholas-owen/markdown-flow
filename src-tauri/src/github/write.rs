@@ -348,24 +348,45 @@ pub fn own_open_pull(pr: &Value, owner: &str, repo: &str, login: &str) -> bool {
 
 const READY_FOR_REVIEW: &str = "mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }";
 
-/// Sends a proposal for review, after the user agrees: marks a draft ready, and asks reviewers.
+/// Sends a proposal for review, after the user agrees: gives its pull request the title and
+/// description the user wrote, marks a draft ready, and asks reviewers.
 #[tauri::command]
-pub async fn github_send_for_review(app: AppHandle, owner: String, repo: String, number: u64, reviewers: Vec<String>) -> Result<()> {
+pub async fn github_send_for_review(app: AppHandle, owner: String, repo: String, number: u64, title: String, body: String, reviewers: Vec<String>) -> Result<()> {
     check_repo(&owner, &repo)?;
     if reviewers.len() > rules::MAX_REVIEWERS || !reviewers.iter().all(|r| rules::valid_owner(r)) {
         return Err(WriteError::invalid("Not a list of GitHub users"));
     }
+    let new_title = title.trim();
+    if new_title.is_empty() || new_title.len() > rules::MAX_TITLE || body.len() > rules::MAX_BODY {
+        return Err(WriteError::invalid("The title or description is too long"));
+    }
     let login = login().await?;
+    // GitHub refuses a request for the author's own review.
+    let reviewers = asked_reviewers(&reviewers, &login);
     let pr = rest(Method::GET, &format!("/repos/{owner}/{repo}/pulls/{number}"), None).await?;
     if !own_open_pull(&pr, &owner, &repo, &login) {
         return Err(WriteError::invalid("This isn't one of your open proposals"));
     }
-    let title = pr.get("title").and_then(|t| t.as_str()).unwrap_or("this proposal");
+    // Every reviewer must be able to see the repository, or GitHub refuses them after the rest
+    // is done: check first, so a wrong name changes nothing.
+    let mut cannot = Vec::new();
+    for r in &reviewers {
+        let answer = send(Method::GET, &format!("/repos/{owner}/{repo}/collaborators/{r}"), None).await?;
+        match answer.status {
+            204 => {}
+            404 => cannot.push(r.clone()),
+            _ => return Err(refused(&answer)),
+        }
+    }
+    if !cannot.is_empty() {
+        return Err(WriteError::invalid(not_collaborators(&cannot, &owner, &repo)));
+    }
     let who = if reviewers.is_empty() { String::new() } else { format!(" Reviewers asked: {}.", reviewers.join(", ")) };
-    let text = format!("Send “{title}” for review?\n\nPeople who can see {owner}/{repo} can read and comment on it.{who}");
+    let text = format!("Send “{new_title}” for review?\n\nPeople who can see {owner}/{repo} can read and comment on it.{who}");
     if !confirm(&app, "Send for review", text, "Send for review").await {
         return Err(WriteError::new("cancelled", "Not sent"));
     }
+    rest(Method::PATCH, &format!("/repos/{owner}/{repo}/pulls/{number}"), Some(json!({ "title": new_title, "body": body }))).await?;
     if pr.get("draft").and_then(|d| d.as_bool()).unwrap_or(false) {
         let id = pr.get("node_id").and_then(|i| i.as_str()).ok_or_else(|| WriteError::new("other", "GitHub did not identify the pull request"))?;
         graphql(READY_FOR_REVIEW, json!({ "id": id })).await?;
@@ -374,6 +395,27 @@ pub async fn github_send_for_review(app: AppHandle, owner: String, repo: String,
         rest(Method::POST, &format!("/repos/{owner}/{repo}/pulls/{number}/requested_reviewers"), Some(json!({ "reviewers": reviewers }))).await?;
     }
     Ok(())
+}
+
+/// Why some reviewers can't be asked, in plain words.
+pub fn not_collaborators(names: &[String], owner: &str, repo: &str) -> String {
+    let who = match names {
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [] => String::new(),
+    };
+    format!("Nothing was sent. {who} can't review this: they don't have access to {owner}/{repo}, or the name is misspelt. Leave them out, or ask an owner of the repository to add them.")
+}
+
+/// The reviewers to ask: each once, never the author.
+pub fn asked_reviewers(reviewers: &[String], login: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for r in reviewers {
+        if !r.eq_ignore_ascii_case(login) && !out.iter().any(|o| o.eq_ignore_ascii_case(r)) {
+            out.push(r.clone());
+        }
+    }
+    out
 }
 
 #[derive(Serialize, Debug)]
@@ -535,6 +577,21 @@ mod tests {
         assert_eq!(newest_pull(&pr("mf/alice/x-0001", "eve/docs"), "acme", "docs", "mf/alice/x-0001"), None, "a fork");
         assert_eq!(newest_pull(&pr("mf/alice/y-0002", "acme/docs"), "acme", "docs", "mf/alice/x-0001"), None);
         assert_eq!(newest_pull(&json!([]), "acme", "docs", "mf/alice/x-0001"), None);
+    }
+
+    #[test]
+    fn reviewers_without_access_are_named() {
+        assert_eq!(
+            not_collaborators(&["bob".into()], "acme", "docs"),
+            "Nothing was sent. bob can't review this: they don't have access to acme/docs, or the name is misspelt. Leave them out, or ask an owner of the repository to add them."
+        );
+        assert!(not_collaborators(&["bob".into(), "eve".into(), "max".into()], "acme", "docs").starts_with("Nothing was sent. bob, eve and max can't review this"));
+    }
+
+    #[test]
+    fn reviewers_are_asked_once_and_never_the_author() {
+        let asked = asked_reviewers(&["bob".into(), "Alice".into(), "BOB".into(), "carol".into()], "alice");
+        assert_eq!(asked, vec!["bob".to_string(), "carol".to_string()]);
     }
 
     #[test]

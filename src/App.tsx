@@ -30,6 +30,8 @@ import { useProposalView } from "./github/useProposalView";
 import { openExternal, setWindowTitle } from "./workspace/fs";
 import ConfirmHost from "./components/ConfirmHost";
 import GithubDialog from "./components/GithubDialog";
+import SendForReview from "./components/SendForReview";
+import ChangesDialog from "./components/ChangesDialog";
 import SettingsDialog, { SettingsSection } from "./components/SettingsDialog";
 import AboutPanel from "./components/AboutPanel";
 import FocusMode from "./focus/FocusMode";
@@ -80,6 +82,10 @@ export default function App() {
   const [about, setAbout] = useState(false);
   const [settings, setSettings] = useState<SettingsSection | null>(null);
   const [github, setGithub] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [showChanges, setShowChanges] = useState(false);
+  // Branches whose "closed" or "published" strip was dismissed, this session.
+  const [stripDismissed, setStripDismissed] = useState<string[]>([]);
   const [focus, setFocus] = useState(false);
   const [palette, setPalette] = useState<string | null>(null); // initial prefix when open
   const repos = useRepos(palette !== null);
@@ -150,6 +156,14 @@ export default function App() {
     if (target) setFind((f) => ({ target, replacing, nonce: (f?.nonce ?? 0) + 1 }));
   };
 
+  const pv = proposal.view && active.path && parseGithubPath(active.path) && decodeRef(parseGithubPath(active.path)!.ref) === proposal.view.branch ? proposal.view : null;
+  // The main version of the file in front, for a proposal that is published or closed.
+  const mainOfFinished = (() => {
+    const here = active.path ? parseGithubPath(active.path) : null;
+    if (!pv || !here?.path || !pv.base || (pv.state !== "published" && pv.state !== "closed")) return null;
+    return githubRoot(here.owner, here.repo, pv.base) + "/" + here.path;
+  })();
+
   const commands: Command[] = [
     { id: "file.new", title: "New document", group: "File", keys: "Mod+T", alsoKeys: "Mod+N", run: () => ws.newDoc() },
     { id: "file.open", title: "Open file…", group: "File", keys: "Mod+O", run: () => ws.open() },
@@ -194,6 +208,12 @@ export default function App() {
     { id: "help.update", title: "Check for updates", group: "Help", run: () => void updater.check(true) },
     { id: "help.autoUpdate", title: `Updates: automatic check is ${updater.auto ? "on" : "off"} (toggle)`, group: "Help", run: () => { updater.setAuto(!updater.auto); say(`Automatic update checks turned ${updater.auto ? "off" : "on"}.`); } },
     { id: "help.about", title: "About markdown-flow", group: "Help", run: () => setAbout(true) },
+    // The proposal of the file in front, when there is one.
+    { id: "github.review", title: "Send for review…", group: "GitHub", enabled: pv?.state === "draft" && !!pv.number, run: () => setReviewing(true) },
+    { id: "github.changes", title: "Show proposal changes", group: "GitHub", enabled: !!pv && ["draft", "in_review", "main_changed"].includes(pv.state), run: () => setShowChanges(true) },
+    { id: "github.bringIn", title: "Bring in latest from the main version", group: "GitHub", enabled: pv?.state === "main_changed", run: () => void bringInLatest() },
+    { id: "github.openPull", title: `Open pull request${pv?.number ? ` #${pv.number}` : ""} on GitHub`, group: "GitHub", enabled: !!pv?.url, run: () => { if (pv?.url) void openExternal(pv.url).catch(() => say("Could not open the browser.")); } },
+    { id: "github.switchMain", title: "Switch to the main version", group: "GitHub", enabled: !!mainOfFinished, run: () => { if (mainOfFinished) void ws.switchVersion(ws.activeId, mainOfFinished); } },
   ];
 
   // One keyboard handler for every shortcut, driven by the same list the palette shows.
@@ -364,6 +384,8 @@ export default function App() {
           view={proposal.view}
           onBringIn={() => void bringInLatest()}
           onSwitchTo={(p) => void ws.switchVersion(ws.activeId, p)}
+          onSendForReview={() => setReviewing(true)}
+          onShowChanges={() => setShowChanges(true)}
           onSaveCopy={() => void ws.saveAs(ws.activeId)}
           onOpenLink={(url) => void openExternal(url).catch(() => say("Could not open the browser."))}
           onCopied={(ok) => say(ok ? "GitHub link copied." : "Could not copy the link.")}
@@ -408,6 +430,25 @@ export default function App() {
         </div>
       )}
 
+      {!active.conflict && ws.saveProblem?.id === active.id && (
+        <div className="banner" role="alert">
+          <span>Not saved to GitHub: {ws.saveProblem.message} Your changes are still here.</span>
+          <span className="grow" />
+          {ws.saveProblem.signOnUrl && <button type="button" className="btn" onClick={() => void openExternal(ws.saveProblem!.signOnUrl!).catch(() => say("Could not open the browser."))}>Sign on</button>}
+          <button type="button" className="btn primary" onClick={() => void ws.save(active.id)}>Try again</button>
+          <button type="button" className="btn" onClick={ws.dismissSaveProblem}>Dismiss</button>
+        </div>
+      )}
+      {!active.conflict && ws.saveProblem?.id !== active.id && pv && mainOfFinished && !stripDismissed.includes(pv.branch) && (
+        <div className="banner" role="status">
+          <span>{pv.state === "closed"
+            ? <>“{pv.title}” was closed without merging. Switch to the main version, or keep working: saving starts a new proposal.</>
+            : <>“{pv.title}” was merged into the main version.</>}</span>
+          <span className="grow" />
+          <button type="button" className="btn primary" onClick={() => void ws.switchVersion(active.id, mainOfFinished)}>Switch to the main version</button>
+          <button type="button" className="btn" onClick={() => setStripDismissed((d) => [...d, pv.branch])}>{pv.state === "closed" ? "Keep working on it" : "Dismiss"}</button>
+        </div>
+      )}
       {active.conflict && (
         <div className="banner" role="alert">
           <span>{active.conflict.github
@@ -520,6 +561,11 @@ export default function App() {
     )}
     <ConfirmHost />
     {github && <GithubDialog onClose={() => setGithub(false)} onOpen={ws.openRemoteFolder} />}
+    {reviewing && pv && (
+      <SendForReview view={pv} onClose={() => setReviewing(false)} onOpenLink={(url) => void openExternal(url).catch(() => say("Could not open the browser."))}
+        onSent={() => { say(`Sent “${pv.title}” for review.`); proposal.refresh(); }} />
+    )}
+    {showChanges && pv && <ChangesDialog view={pv} onClose={() => setShowChanges(false)} onOpenLink={(url) => void openExternal(url).catch(() => say("Could not open the browser."))} />}
     {about && <AboutPanel updater={updater} onClose={() => setAbout(false)} />}
     {palette !== null && (
       <Palette

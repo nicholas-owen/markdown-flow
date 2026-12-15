@@ -15,6 +15,7 @@ let startAnswer: "ok" | "cancel";
 let pullFails: boolean;
 let pull: { state: "open" | "closed" | "merged"; draft: boolean; behind_by: number };
 let bringAnswer: "merge" | "conflict";
+let reviewAnswer: "ok" | "cancel";
 let calls: { cmd: string; args: Record<string, unknown> }[];
 
 const blobSha = (text: string) => createHash("sha1").update(text).digest("hex");
@@ -64,6 +65,10 @@ vi.mock("@tauri-apps/api/core", () => ({
       branches.set(branch, id);
       return { oid: id };
     }
+    if (cmd === "github_send_for_review") {
+      if (reviewAnswer === "cancel") throw { kind: "cancelled", message: "Not sent", sso_url: null };
+      return null;
+    }
     if (cmd === "github_find_pull") return branches.has(String(args.branch)) ? 7 : null;
     if (cmd === "github_proposal_status") {
       return { ...pull, head_oid: "f".repeat(40), base: "main", ahead_by: 1, url: "https://github.com/acme/docs/pull/7" };
@@ -83,7 +88,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   }),
 }));
 
-import { bringIn, finishedFor, proposalView, stateFrom, catchUp, listedPath, pullBody, preferProposal, proposalFor, saveToGithub, titleFor, forgetAccess } from "../src/github/proposals";
+import { proposalChanges, reviewerNames, sendProposal, bringIn, finishedFor, proposalView, stateFrom, catchUp, listedPath, pullBody, preferProposal, proposalFor, saveToGithub, titleFor, forgetAccess } from "../src/github/proposals";
 import { fromWriteError, utf8Base64 } from "../src/github/writeApi";
 import { decodeRef, encodeRef, formatGithubPath, githubRoot, parseGithubPath } from "../src/workspace/backends";
 import { pillLabel, whereLabel } from "../src/github/where";
@@ -106,6 +111,7 @@ beforeEach(() => {
   pullFails = false;
   pull = { state: "open", draft: true, behind_by: 0 };
   bringAnswer = "merge";
+  reviewAnswer = "ok";
   calls = [];
   localStorage.clear();
   forgetAccess();
@@ -377,5 +383,51 @@ describe("where a proposal stands", () => {
     expect(pillLabel(at, v("main_changed"))).toEqual({ state: "Main changed", detail: "Update Trip", tone: "warn" });
     expect(pillLabel(at, v("published"))).toEqual({ state: "Published", detail: "#44", tone: "done" });
     expect(pillLabel(at, { ...v("closed"), branch: "mf/alice/other-0002" }).state).toBe("Draft"); // another proposal's answer
+  });
+});
+
+describe("sending a proposal for review", () => {
+  const save = async (file: string, text: string) => {
+    const out = await saveToGithub(onMain(file), text, file);
+    if (out.kind !== "saved") throw new Error(out.kind);
+    return out.path;
+  };
+
+  it("lists what the proposal changes, file by file", async () => {
+    await save("plan.md", "# Trip\n\nDay two");
+    await save("notes.md", "more notes");
+    expect(await proposalChanges("acme", repo)).toEqual([
+      { path: "plan.md", before: "# Trip\n\nDay one", after: "# Trip\n\nDay two" },
+      { path: "notes.md", before: "notes", after: "more notes" },
+    ]);
+  });
+
+  it("compares from the latest brought in, not from where it started", async () => {
+    const plan = await save("plan.md", "# Trip\n\nDay two");
+    branches.set("main", commitOf(branches.get("main")!, { "notes.md": "newer notes" }));
+    await bringIn("acme", repo);
+    const out = await saveToGithub(plan.replace("plan.md", "notes.md"), "newer notes, and mine", "notes.md"); // from the proposal, after bringing in
+    expect(out.kind).toBe("saved");
+    const notes = (await proposalChanges("acme", repo)).find((c) => c.path === "notes.md");
+    expect(notes).toEqual({ path: "notes.md", before: "newer notes", after: "newer notes, and mine" });
+  });
+
+  it("sends with the user's title, text and reviewers, and remembers it was sent", async () => {
+    await save("plan.md", "# Trip\n\nDay two");
+    expect(await sendProposal("acme", repo, "  Trip dates  ", "Why: dates moved", ["bob", "carol"])).toBe("sent");
+    expect(made("github_send_for_review")[0].args).toEqual({ owner: "acme", repo, number: 7, title: "  Trip dates  ", body: "Why: dates moved", reviewers: ["bob", "carol"] });
+    expect(proposalFor("acme", repo)).toMatchObject({ title: "Trip dates", sent: true });
+  });
+
+  it("changes nothing when the user cancels the confirmation", async () => {
+    await save("plan.md", "# Trip\n\nDay two");
+    reviewAnswer = "cancel";
+    expect(await sendProposal("acme", repo, "Trip dates", "x", [])).toBe("cancelled");
+    expect(proposalFor("acme", repo)?.title).toBe("Update Trip");
+    expect(proposalFor("acme", repo)?.sent).toBeUndefined();
+  });
+
+  it("reads reviewers' names from what was typed", () => {
+    expect(reviewerNames("bob, @carol  dave;eve,, not/valid -x")).toEqual(["bob", "carol", "dave", "eve"]);
   });
 });

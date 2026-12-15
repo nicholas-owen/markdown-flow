@@ -1,6 +1,7 @@
 import { GithubError } from "./api";
 import { branchHead, forgetRepo, openedAt, readBlob, treeAt } from "./backend";
-import { RepoAccess, bringInLatest, findPull, openPull, pullStatus, repoAccess, saveProposal, startProposal, utf8Base64, type PullStatus } from "./writeApi";
+import { RepoAccess, bringInLatest, findPull, openPull, pullStatus, repoAccess, saveProposal, sendForReview, startProposal, utf8Base64, type PullStatus } from "./writeApi";
+import type { FileChange } from "./changes";
 import { decodeRef, encodeRef, formatGithubPath, parseGithubPath } from "../workspace/backends";
 
 /**
@@ -391,10 +392,48 @@ export async function proposalView(path: string): Promise<ProposalView | null> {
 export async function bringIn(owner: string, repo: string) {
   const proposal = proposalFor(owner, repo);
   if (!proposal) throw new GithubError("There's no open proposal here.", "invalid");
+  // The main version as it is now becomes the point the proposal is compared from.
+  const baseNow = await branchHead(owner, repo, proposal.base);
   const r = await bringInLatest(owner, repo, proposal.branch, proposal.base);
   if (r.outcome === "merged" && r.oid) {
-    rememberProposal({ ...proposal, headOid: r.oid });
+    rememberProposal({ ...proposal, headOid: r.oid, baseOid: baseNow });
     forgetRepo({ owner, repo, ref: proposal.branch });
   }
   return r;
+}
+
+/**
+ * What the open proposal in a repository changes: each of its files as it is in the main version
+ * (where the proposal started, or last brought in the latest) and as it is in the proposal now.
+ */
+export async function proposalChanges(owner: string, repo: string): Promise<FileChange[]> {
+  const proposal = proposalFor(owner, repo);
+  if (!proposal) return [];
+  const [from, to] = await Promise.all([
+    proposal.baseOid ? Promise.resolve(proposal.baseOid) : branchHead(owner, repo, proposal.base),
+    branchHead(owner, repo, proposal.branch),
+  ]);
+  return Promise.all(proposal.files.map(async (path) => {
+    const [a, b] = await Promise.all([fileAt(owner, repo, from, path), fileAt(owner, repo, to, path)]);
+    return { path, before: a.text, after: b.text };
+  }));
+}
+
+/** Sends the open proposal for review with the title and description the user wrote. */
+export async function sendProposal(owner: string, repo: string, title: string, body: string, reviewers: string[]): Promise<"sent" | "cancelled"> {
+  const proposal = proposalFor(owner, repo);
+  if (!proposal?.number) throw new GithubError("This proposal has no pull request yet. Save it again first.", "invalid");
+  try {
+    await sendForReview(owner, repo, proposal.number, title, body, reviewers);
+  } catch (e) {
+    if (e instanceof GithubError && e.kind === "cancelled") return "cancelled";
+    throw e;
+  }
+  rememberProposal({ ...proposal, title: title.trim(), sent: true });
+  return "sent";
+}
+
+/** GitHub user names from what someone typed: "bob, @carol dave" gives ["bob", "carol", "dave"]. */
+export function reviewerNames(text: string): string[] {
+  return text.split(/[\s,;]+/).map((x) => x.replace(/^@/, "")).filter((x) => /^[a-z0-9](?:[a-z0-9-]{0,38})$/i.test(x));
 }
