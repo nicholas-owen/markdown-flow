@@ -69,7 +69,8 @@ html[data-play="on"], html[data-play="on"] * { cursor: none !important; }
 .tree-row:hover { background: var(--surface-sunken); }
 .tree-row.active { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
 .twisty { width: 12px; flex: none; color: var(--text-muted); font-size: 11px; }
-.search-wrap { flex: 1; min-width: 34px; display: flex; justify-content: center; container-type: inline-size; }
+/* A real starting width (not 0), so a narrowing toolbar takes space from the GitHub pill first. */
+.search-wrap { flex: 1 1 260px; min-width: 34px; display: flex; justify-content: center; container-type: inline-size; }
 .search-pill {
   border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); font: inherit; cursor: pointer; text-align: left;
   width: 100%; max-width: 400px; height: 32px; border-radius: var(--radius-pill); background: var(--surface);
@@ -554,7 +555,7 @@ html[data-focus="on"] .fx-canvas, html[data-focus="on"] .block-hl { display: non
 .gh-current:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .gh-pick .gh-repos { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); margin: 0; background: var(--surface); box-shadow: var(--shadow-pop); }
 .gh-other { color: var(--accent-text); border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; margin-top: 4px; }
-.tab-remote { display: inline-flex; flex: none; margin-right: -2px; color: var(--text-muted); }
+.tab-remote { display: inline-flex; align-items: center; gap: 2px; flex: none; margin-right: -2px; color: var(--text-muted); }
 .tab.active .tab-remote { color: var(--accent-text); }
 .btn:has(> .link-icon) { display: inline-flex; align-items: center; gap: 6px; }
 .autosave-toggle.disabled { cursor: not-allowed; opacity: 0.55; }
@@ -569,6 +570,27 @@ html[data-focus="on"] .fx-canvas, html[data-focus="on"] .block-hl { display: non
 .gh-status.on { color: var(--accent-text); opacity: 1; }
 .gh-status:hover { background: var(--surface-sunken); opacity: 1; }
 .gh-status:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Where the file in front lives, for GitHub files: "Read-only · acme/docs". It gives way before
+   the search box: a long name is cut short first (a high flex-shrink), then narrower windows drop
+   the repository, then the state, leaving the icon. The widths allow for the Open Repo button. */
+.where { position: relative; z-index: 15; display: flex; align-items: center; flex: 0 12 auto; min-width: 32px; max-width: 220px; }
+.where-pill {
+  display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; height: 32px; padding: 0 12px; box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface-sunken);
+  font: inherit; font-size: 12.5px; color: var(--text-muted); cursor: pointer; text-align: left;
+  transition: border-color 0.12s ease;
+}
+.where-pill:hover, .where-pill[aria-expanded="true"] { border-color: var(--text-muted); color: var(--text); }
+.where-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.where-icon { display: inline-flex; flex: none; }
+.where-state { font-weight: 600; }
+@media (max-width: 1379px) { .where-repo { display: none; } }
+@media (max-width: 1259px) { .where-text { display: none; } .where-pill { justify-content: center; width: 32px; padding: 0; } }
+.where-menu { width: 260px; top: 38px; }
+.where-head { display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 2px; }
+.where-head-repo { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
+.where-head .muted { overflow-wrap: anywhere; }
 
 /* Colour picker for flowchart shapes (Visual pane) */
 .diagram { position: relative; }

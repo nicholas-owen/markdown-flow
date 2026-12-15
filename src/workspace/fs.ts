@@ -198,3 +198,13 @@ export async function openExternal(url: string): Promise<void> {
     window.open(url, "_blank", "noopener,noreferrer");
   }
 }
+
+/** Names the window, in its title bar, the taskbar and when switching windows. */
+export async function setWindowTitle(title: string): Promise<void> {
+  document.title = title;
+  if (!isTauri()) return;
+  try {
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    await getCurrentWindow().setTitle(title);
+  } catch { /* the title is a nicety: never let it get in the way */ }
+}

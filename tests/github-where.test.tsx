@@ -1,0 +1,101 @@
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { githubWebUrl, whereLabel, windowTitle } from "../src/github/where";
+import WherePill from "../src/github/WherePill";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+describe("where a GitHub file lives", () => {
+  it("links to the file's page on GitHub", () => {
+    expect(githubWebUrl({ owner: "acme", repo: "docs", ref: "main", path: "guides/trip plan.md" }))
+      .toBe("https://github.com/acme/docs/blob/main/guides/trip%20plan.md");
+  });
+
+  it("links to the repository at that branch when there is no file", () => {
+    expect(githubWebUrl({ owner: "acme", repo: "docs", ref: "main", path: "" })).toBe("https://github.com/acme/docs/tree/main");
+  });
+
+  it("writes branch names with slashes the way GitHub does, encoded or not", () => {
+    const url = "https://github.com/acme/docs/blob/mf/alice/trip-7f3a/plan.md";
+    expect(githubWebUrl({ owner: "acme", repo: "docs", ref: "mf%2Falice%2Ftrip-7f3a", path: "plan.md" })).toBe(url);
+    expect(githubWebUrl({ owner: "acme", repo: "docs", ref: "mf/alice/trip-7f3a", path: "plan.md" })).toBe(url);
+  });
+
+  it("keeps a branch name with a stray percent sign as it is", () => {
+    expect(whereLabel({ owner: "a", repo: "b", ref: "50%-off", path: "" }).ref).toBe("50%-off");
+  });
+
+  it("names the window after the file, and its repository for GitHub files", () => {
+    expect(windowTitle("plan.md", "github://acme/docs@main/plan.md")).toBe("plan.md — acme/docs (main) — markdown-flow");
+    expect(windowTitle("plan.md", "C:\\notes\\plan.md")).toBe("plan.md — markdown-flow");
+    expect(windowTitle("Untitled", null)).toBe("Untitled — markdown-flow");
+  });
+});
+
+describe("the toolbar pill", () => {
+  let root: Root | null = null;
+  let host: HTMLDivElement;
+
+  async function show(path: string | null, handlers: Partial<Parameters<typeof WherePill>[0]> = {}) {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const props = { path, onSaveCopy: vi.fn(), onOpenLink: vi.fn(), onCopied: vi.fn(), onOtherRepo: vi.fn(), ...handlers };
+    await act(async () => { root!.render(createElement(WherePill, props)); });
+    return props;
+  }
+  const pill = () => host.querySelector<HTMLButtonElement>(".where-pill");
+  const item = (text: string) => Array.from(host.querySelectorAll<HTMLButtonElement>(".menu-item")).find((b) => b.textContent === text)!;
+
+  afterEach(async () => {
+    await act(async () => { root?.unmount(); });
+    root = null;
+    host.remove();
+  });
+
+  it("is not there for local or untitled files", async () => {
+    await show("C:\\notes\\plan.md");
+    expect(pill()).toBeNull();
+    await act(async () => { root!.unmount(); });
+    await show(null);
+    expect(pill()).toBeNull();
+  });
+
+  it("says read-only and which repository, with the full place on hover", async () => {
+    await show("github://acme/docs@main/guides/plan.md");
+    expect(pill()!.textContent).toBe("Read-only · acme/docs");
+    expect(pill()!.title).toBe("Read-only · acme/docs (main) · guides/plan.md");
+  });
+
+  it("opens a menu with the file's actions", async () => {
+    const p = await show("github://acme/docs@main/plan.md");
+    await act(async () => { pill()!.click(); });
+    expect(pill()!.getAttribute("aria-expanded")).toBe("true");
+    expect(Array.from(host.querySelectorAll(".menu-item")).map((b) => b.textContent))
+      .toEqual(["Save a copy…", "Open on GitHub", "Copy GitHub link", "Open another repository…"]);
+    await act(async () => { item("Open on GitHub").click(); });
+    expect(p.onOpenLink).toHaveBeenCalledWith("https://github.com/acme/docs/blob/main/plan.md");
+    expect(host.querySelector(".where-menu")).toBeNull();
+  });
+
+  it("copies the link and says so", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const p = await show("github://acme/docs@main/plan.md");
+    await act(async () => { pill()!.click(); });
+    await act(async () => { item("Copy GitHub link").click(); });
+    expect(writeText).toHaveBeenCalledWith("https://github.com/acme/docs/blob/main/plan.md");
+    expect(p.onCopied).toHaveBeenCalledWith(true);
+  });
+
+  it("closes with Escape and gives focus back to the pill", async () => {
+    await show("github://acme/docs@main/plan.md");
+    await act(async () => { pill()!.click(); });
+    await act(async () => {
+      host.querySelector(".menu-item")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(host.querySelector(".where-menu")).toBeNull();
+    expect(document.activeElement).toBe(pill());
+  });
+});
