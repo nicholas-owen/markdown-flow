@@ -38,8 +38,15 @@ html[data-play="on"], html[data-play="on"] * { cursor: none !important; }
 .tab.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(30, 32, 60, 0.1); }
 .tab-main { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 100%; border: 0; background: none; padding: 0 4px 0 14px; cursor: pointer; text-align: left; font-weight: inherit; color: inherit; }
 .tab-close, .tab-new { border: 0; background: none; width: 24px; height: 24px; margin-right: 4px; border-radius: 6px; cursor: pointer; font-size: 16px; line-height: 1; color: var(--text-muted); }
-.tab-new { width: 32px; height: 32px; margin: 0; font-size: 18px; border-radius: var(--radius-control); flex: none; }
-.tab-close:hover, .tab-new:hover { background: var(--surface-sunken); color: var(--text); }
+/* New document: a pill like the toolbar buttons, in full text colour, so it stands apart from the
+   muted × on each tab. On hover its outline turns the text colour: white in dark, near-black in light. */
+.tab-new {
+  width: 32px; height: 32px; margin: 0 0 0 4px; font-size: 20px; font-weight: 600; color: var(--text);
+  border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-control); flex: none;
+  transition: border-color 0.12s ease;
+}
+.tab-new:hover { border-color: var(--text); }
+.tab-close:hover { background: var(--surface-sunken); color: var(--text); }
 .tab-main:focus-visible, .tab-close:focus-visible, .tab-new:focus-visible, .tree-row:focus-visible, .rail-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .autosave-toggle { display: flex; align-items: center; gap: 8px; margin-left: 8px; color: var(--text-muted); cursor: pointer; }
@@ -158,6 +165,10 @@ html[data-play="on"], html[data-play="on"] * { cursor: none !important; }
 
 .label { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); font-weight: 600; }
 
+/* Hover: an outline in the text colour (white in dark, near-black in light), the same 32px box
+   as the + pill after the tabs: 22px logo + 4px gap + 1px line on each side. An outline does not
+   move the logo. */
+.mark:hover { outline: 1px solid var(--text); outline-offset: 4px; }
 .mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mark[aria-expanded="true"] { box-shadow: 0 0 0 3px var(--accent-tint); }
 
