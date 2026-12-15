@@ -17,14 +17,16 @@ import { splitFrontMatter } from "./properties/frontMatter";
 import SearchPanel from "./components/SearchPanel";
 import Palette from "./components/Palette";
 import SettingsMenu from "./components/SettingsMenu";
-import { formatGithubPath, isRemotePath, schemeOf } from "./workspace/backends";
+import { githubRoot, isRemotePath, schemeOf } from "./workspace/backends";
 import { forgetRepo } from "./github/backend";
 import { useRepos } from "./github/useRepos";
 import { useGithubStatus } from "./github/useGithubStatus";
-import { parseGithubPath } from "./workspace/backends";
+import { decodeRef, parseGithubPath } from "./workspace/backends";
 import GithubIcon from "./components/GithubIcon";
 import WherePill, { LockIcon, PencilIcon } from "./github/WherePill";
-import { isProposalRef, whereLabel, windowTitle } from "./github/where";
+import { isProposalRef, pillLabel, whereLabel, windowTitle } from "./github/where";
+import { bringIn, listedPath } from "./github/proposals";
+import { useProposalView } from "./github/useProposalView";
 import { openExternal, setWindowTitle } from "./workspace/fs";
 import ConfirmHost from "./components/ConfirmHost";
 import GithubDialog from "./components/GithubDialog";
@@ -88,6 +90,32 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef(0);
   const sync = useScrollSync();
+
+  // Where the proposal of the file in front stands (for the pill), asked again after each save.
+  const proposal = useProposalView(active.path, active.savedText);
+
+  /** "Bring in latest": the main version's newer changes join the proposal, as a merge GitHub makes. */
+  const bringInLatest = async () => {
+    const v = proposal.view;
+    if (!v) return;
+    const inProposal = (path: string | null) => {
+      const p = path ? parseGithubPath(path) : null;
+      return !!p && p.owner === v.owner && p.repo === v.repo && decodeRef(p.ref) === v.branch;
+    };
+    if (ws.docs.some((d) => inProposal(d.path) && ws.isDirty(d))) { say("Save your changes first, then bring in the latest."); return; }
+    try {
+      const r = await bringIn(v.owner, v.repo);
+      if (r.outcome === "conflict") {
+        say("Your proposal and the main version changed the same lines, so nothing was brought in. Open the pull request on GitHub to bring them together.");
+      } else {
+        say(r.outcome === "merged" ? "Brought in the latest from the main version." : "Your proposal already has the latest.");
+        await ws.recheck(); // open tabs show the merged files
+      }
+    } catch (e) {
+      say(`Couldn't bring in the latest: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    proposal.refresh();
+  };
 
   const say = useCallback((msg: string) => {
     setToast(msg);
@@ -240,7 +268,8 @@ export default function App() {
   const words = countWords(fm.body);
   const showSource = view !== "visual";
   const showVisual = view !== "source";
-  const status = dirty ? (ws.autosave && active.path ? "Saving…" : "Unsaved") : "Saved";
+  // Autosave writes local files only: a GitHub file waits for Save, which adds to a proposal.
+  const status = dirty ? (ws.autosave && active.path && !isRemotePath(active.path) && !active.conflict ? "Saving…" : "Unsaved") : "Saved";
   const message = toast ?? ws.notice;
   // The folder's notes, plus open ones the file list has not picked up yet (e.g. just saved).
   const notes = useMemo(() => {
@@ -332,6 +361,9 @@ export default function App() {
         </label>
         <WherePill
           path={active.path}
+          view={proposal.view}
+          onBringIn={() => void bringInLatest()}
+          onSwitchTo={(p) => void ws.switchVersion(ws.activeId, p)}
           onSaveCopy={() => void ws.saveAs(ws.activeId)}
           onOpenLink={(url) => void openExternal(url).catch(() => say("Could not open the browser."))}
           onCopied={(ok) => say(ok ? "GitHub link copied." : "Could not copy the link.")}
@@ -420,7 +452,7 @@ export default function App() {
             {sideView === "files" ? (!filesOpen ? null : (
               <Explorer
                 folder={ws.folder}
-                activePath={active.path}
+                activePath={active.path && isRemotePath(active.path) ? listedPath(active.path) : active.path}
                 onOpenFile={(p) => void ws.openPath(p)}
                 onOpenFolder={() => void ws.openFolder()}
               />
@@ -451,11 +483,11 @@ export default function App() {
           // Only the file in front decides: a local or untitled tab shows the dull icon, even if the open folder is a repo.
           const here = active.path ? parseGithubPath(active.path) : null;
           const who = gh.login ? `Signed in as ${gh.login}` : "Signed in to GitHub";
-          const label = here ? `${who} · viewing ${here.owner}/${here.repo} (${here.ref})${active.path && parseGithubPath(active.path) ? ` · ${parseGithubPath(active.path)?.path}` : ""}` : `${who} · working on local files`;
+          const label = here ? `${who} · viewing ${here.owner}/${here.repo} (${decodeRef(here.ref)})${active.path && parseGithubPath(active.path) ? ` · ${parseGithubPath(active.path)?.path}` : ""}` : `${who} · working on local files`;
           return (
             <button type="button" className={"gh-status" + (here ? " on" : "")} title={label} aria-label={label} onClick={() => setGithub(true)}>
               <GithubIcon size={14} />
-              {here && <span>{whereLabel(here).repo} · {whereLabel(here).ref} · {whereLabel(here).state}</span>}
+              {here && <span>{whereLabel(here).repo} · {whereLabel(here).ref} · {pillLabel(here, proposal.view).state}</span>}
             </button>
           );
         })()}
@@ -501,7 +533,7 @@ export default function App() {
         headings={headings}
         onClose={() => setPalette(null)}
         onOpenFile={(p) => void ws.openPath(p)}
-        onOpenRepo={(r) => { const [owner, repo] = r.full_name.split("/"); const root = { owner, repo, ref: r.default_branch }; forgetRepo(root); ws.openRemoteFolder(formatGithubPath({ ...root, path: "" })); }}
+        onOpenRepo={(r) => { const [owner, repo] = r.full_name.split("/"); const root = { owner, repo, ref: r.default_branch }; forgetRepo(root); ws.openRemoteFolder(githubRoot(owner, repo, root.ref)); }}
         onSelectDoc={ws.setActiveId}
         onHeading={(h) => sync.reveal(h)}
       />

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type JSX } from "react";
-import { baseName, isTauri, listDir } from "../workspace/fs";
+import { isTauri, listDir } from "../workspace/fs";
+import { folderName } from "../github/where";
 import type { TreeEntry } from "../workspace/tree";
 
 interface Props {
@@ -23,7 +24,7 @@ export default function Explorer({ folder, activePath, onOpenFile, onOpenFolder 
       setChildren((c) => ({ ...c, [dir]: entries }));
       setError(null);
     } catch (e) {
-      setError(String(e));
+      setError(e instanceof Error ? e.message : String(e)); // the message, without "GithubError:"
     }
   }, []);
 
@@ -73,7 +74,7 @@ export default function Explorer({ folder, activePath, onOpenFile, onOpenFolder 
 
   return (
     <section className="explorer" aria-label="Explorer">
-      <h2 className="label">{folder ? baseName(folder) : "Explorer"}</h2>
+      <h2 className="label">{folder ? folderName(folder) : "Explorer"}</h2>
       {!folder ? (
         <div className="empty">
           {isTauri() ? (

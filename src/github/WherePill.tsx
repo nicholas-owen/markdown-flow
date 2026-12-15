@@ -1,11 +1,17 @@
 import { KeyboardEvent, useEffect, useRef, useState } from "react";
-import { parseGithubPath } from "../workspace/backends";
+import { encodeRef, formatGithubPath, parseGithubPath } from "../workspace/backends";
 import GithubIcon from "../components/GithubIcon";
-import { githubWebUrl, isProposalRef, whereLabel } from "./where";
+import { githubWebUrl, pillLabel, whereLabel, type ProposalLike } from "./where";
 
 interface Props {
   /** The path of the file in front. The pill shows only for GitHub files. */
   path: string | null;
+  /** Where the file's proposal stands, from GitHub, when it's on a proposal's branch. */
+  view?: (ProposalLike & { base: string; url: string; behindBy: number }) | null;
+  /** Brings the main version's newer changes into the proposal. */
+  onBringIn?: () => void;
+  /** Moves this tab onto another version of the file: the main version, for a finished proposal. */
+  onSwitchTo?: (path: string) => void;
   onSaveCopy: () => void;
   onOpenLink: (url: string) => void;
   onCopied: (ok: boolean) => void;
@@ -23,7 +29,7 @@ export function LockIcon({ size = 12 }: { size?: number }) {
 }
 
 /**
- * Where the file in front lives, when it comes from GitHub: "Read-only · acme/docs" in the
+ * Where the file in front lives, when it comes from GitHub: "Viewing · acme/docs" in the
  * toolbar, with that file's actions in a menu. It gives way before the search box does: the
  * repository name goes first, then the state, leaving the icon.
  */
@@ -36,7 +42,19 @@ export function PencilIcon({ size = 12 }: { size?: number }) {
   );
 }
 
-export default function WherePill({ path, onSaveCopy, onOpenLink, onCopied, onOtherRepo }: Props) {
+/** What the menu says about each state. */
+function explain(state: string, behindBy: number): string {
+  switch (state) {
+    case "Draft": return "Your proposal. Saving adds to it. The main version doesn't change unless someone merges it on GitHub.";
+    case "In review": return "Sent for review. Saving adds to it, and reviewers see the new changes.";
+    case "Main changed": return `The main version has ${behindBy === 1 ? "a newer change" : `${behindBy} newer changes`} that your proposal doesn't have. Bring them in to stay up to date.`;
+    case "Published": return "Merged into the main version. Switch to it to carry on from there; saving here starts a new proposal.";
+    case "Closed": return "Closed without merging. Switch to the main version, or keep working: saving here starts a new proposal with your version.";
+    default: return "Saving starts a proposal of your own. The main version doesn't change.";
+  }
+}
+
+export default function WherePill({ path, view = null, onBringIn, onSwitchTo, onSaveCopy, onOpenLink, onCopied, onOtherRepo }: Props) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -54,10 +72,13 @@ export default function WherePill({ path, onSaveCopy, onOpenLink, onCopied, onOt
   useEffect(() => { setOpen(false); }, [path]);
 
   if (!here) return null;
-  const { state, repo, ref } = whereLabel(here);
+  const { repo, ref } = whereLabel(here);
+  const { state, detail, tone } = pillLabel(here, view);
   const url = githubWebUrl(here);
-  const draft = isProposalRef(here.ref);
-  const full = `${state} · ${repo} (${ref})${here.path ? ` · ${here.path}` : ""}`;
+  const mine = view && view.branch === ref ? view : null;
+  const full = `${state} · ${detail === repo ? repo : `${detail} · ${repo}`} (${ref})${here.path ? ` · ${here.path}` : ""}`;
+  // The same file in the main version, for a proposal that has been published or closed.
+  const mainPath = mine?.base && here.path ? formatGithubPath({ ...here, ref: encodeRef(mine.base) }) : null;
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Escape" && open) {
@@ -85,16 +106,17 @@ export default function WherePill({ path, onSaveCopy, onOpenLink, onCopied, onOt
         ref={button}
         type="button"
         className="where-pill"
+        data-tone={tone}
         aria-haspopup="true"
         aria-expanded={open}
         aria-label={full}
         title={full}
         onClick={() => setOpen((o) => !o)}
       >
-        <span className="where-icon">{draft ? <PencilIcon size={13} /> : <LockIcon size={13} />}</span>
+        <span className="where-icon">{tone === "viewing" || tone === "done" ? <LockIcon size={13} /> : <PencilIcon size={13} />}</span>
         <span className="where-text ellipsis">
           <span className="where-state">{state}</span>
-          <span className="where-repo"> · {repo}</span>
+          <span className="where-repo"> · {detail}</span>
         </span>
       </button>
       {open && (
@@ -102,11 +124,13 @@ export default function WherePill({ path, onSaveCopy, onOpenLink, onCopied, onOt
           <div className="where-head">
             <span className="where-head-repo"><GithubIcon size={14} />{repo}</span>
             <span className="muted small">{ref}{here.path ? ` · ${here.path}` : ""}</span>
-            <span className="muted small">{draft
-              ? "Your proposal. Saving adds to it. The main version doesn't change unless someone merges it on GitHub."
-              : "Saving starts a proposal of your own. The main version doesn't change."}</span>
+            {mine && <span className="where-head-title">{mine.title}</span>}
+            <span className="muted small">{explain(state, mine?.behindBy ?? 0)}</span>
           </div>
           <div className="menu-sep" role="separator" />
+          {state === "Main changed" && onBringIn && <button type="button" className="menu-item" onClick={go(onBringIn)}>Bring in latest</button>}
+          {(state === "Published" || state === "Closed") && mainPath && onSwitchTo && <button type="button" className="menu-item" onClick={go(() => onSwitchTo(mainPath))}>Switch to the main version</button>}
+          {mine?.number && mine.url && <button type="button" className="menu-item" onClick={go(() => onOpenLink(mine.url))}>Open pull request #{mine.number}</button>}
           <button type="button" className="menu-item" onClick={go(onSaveCopy)}>Save a copy…</button>
           <button type="button" className="menu-item" onClick={go(() => onOpenLink(url))}>Open on GitHub</button>
           <button type="button" className="menu-item" onClick={() => void copy()}>Copy GitHub link</button>

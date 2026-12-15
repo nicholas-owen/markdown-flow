@@ -57,6 +57,10 @@ export function decodeRef(ref: string): string {
   try { return decodeURIComponent(ref); } catch { return ref; }
 }
 
+/** A repository's top folder at a branch, as a path. The branch is encoded: it may hold "/". */
+export const githubRoot = (owner: string, repo: string, branch: string) =>
+  formatGithubPath({ owner, repo, ref: encodeRef(branch), path: "" });
+
 export function formatGithubPath({ owner, repo, ref, path }: GithubPath): string {
   const inner = path.replace(/^\/+/, "");
   return `github://${owner}/${repo}@${ref}${inner ? "/" + inner : ""}`;

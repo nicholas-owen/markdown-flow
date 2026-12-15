@@ -9,6 +9,9 @@ const disk = vi.hoisted(() => ({
   /** Recovery copies, by tab id: what the app's draft commands would keep on disk. */
   drafts: {} as Record<string, string>,
   remembered: [] as string[],
+  /** The answer to the next "are you sure?" question, and the questions asked. */
+  confirm: true,
+  asked: [] as string[],
 }));
 
 vi.mock("../src/workspace/fs", () => ({
@@ -35,6 +38,7 @@ vi.mock("../src/workspace/fs", () => ({
   launchFiles: async () => [],
   onLaunchFiles: async () => () => {},
   confirmDiscard: async () => true,
+  confirmAsk: async (message: string) => { disk.asked.push(message); return disk.confirm; },
   pickFileWeb: async () => null,
   downloadWeb: () => {},
   rememberAccess: async (p: string) => { disk.remembered.push(p); },
@@ -67,6 +71,8 @@ beforeEach(async () => {
   disk.afterRead = null;
   disk.drafts = {};
   disk.remembered = [];
+  disk.confirm = true;
+  disk.asked = [];
   root = createRoot(document.createElement("div"));
   await act(async () => { root.render(createElement(Probe)); });
   await tick();
@@ -246,5 +252,47 @@ describe("crash recovery and remembered access", () => {
       expect(localStorage.getItem("mf-session")).not.toContain("old inline draft");
     });
     expect(doc().savedText).toBe("original");
+  });
+});
+
+describe("switching a tab to another version of its file", () => {
+  const OTHER = "C:\\notes\\b.md";
+
+  it("moves the tab itself, with the other version's text", async () => {
+    disk.files[OTHER] = "the main version";
+    await act(async () => { await ws.openPath("C:\\notes\\a.md"); });
+    const id = doc().id;
+    const before = ws.docs.length;
+    await act(async () => { await ws.switchVersion(id, OTHER); });
+    const moved = ws.docs.find((d) => d.id === id)!;
+    expect([moved.path, moved.text, moved.savedText]).toEqual([OTHER, "the main version", "the main version"]);
+    expect(ws.docs.length).toBe(before);
+    expect(disk.asked).toEqual([]);
+  });
+
+  it("asks before dropping unsaved edits, and keeps them if the answer is no", async () => {
+    disk.files[OTHER] = "the main version";
+    await act(async () => { await ws.openPath("C:\\notes\\a.md"); });
+    await act(async () => { ws.setAutosave(false); });
+    const id = doc().id;
+    await act(async () => { ws.setText(id, "my unsaved edit"); });
+    disk.confirm = false;
+    await act(async () => { await ws.switchVersion(id, OTHER); });
+    expect(disk.asked).toHaveLength(1);
+    expect(ws.docs.find((d) => d.id === id)).toMatchObject({ path: "C:\\notes\\a.md", text: "my unsaved edit" });
+    disk.confirm = true;
+    await act(async () => { await ws.switchVersion(id, OTHER); });
+    expect(ws.docs.find((d) => d.id === id)).toMatchObject({ path: OTHER, text: "the main version" });
+  });
+
+  it("goes to the other version's tab if it's already open, closing this one", async () => {
+    disk.files[OTHER] = "the main version";
+    await act(async () => { await ws.openPath(OTHER); });
+    await act(async () => { await ws.openPath("C:\\notes\\a.md"); });
+    const id = doc().id;
+    const count = ws.docs.length;
+    await act(async () => { await ws.switchVersion(id, OTHER); });
+    expect(ws.docs.length).toBe(count - 1);
+    expect(ws.active.path).toBe(OTHER);
   });
 });
