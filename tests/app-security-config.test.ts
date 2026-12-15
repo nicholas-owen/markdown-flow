@@ -65,6 +65,8 @@ describe("what the page may ask the back end to do", () => {
       "core:default",
       // Opens the print dialog on macOS, for Export as PDF.
       "core:webview:allow-print",
+      // Names the window after the file in front.
+      "core:window:allow-set-title",
       "dialog:allow-ask",
       "dialog:allow-open",
       "dialog:allow-save",

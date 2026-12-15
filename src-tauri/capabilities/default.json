@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default permissions for the main window. The page can list the folders the user picks in a dialog, and nothing more on disk: reading goes through the app's own read_document command (src-tauri/src/files.rs), which reads only notes (.md, .markdown, .mdx, .txt) up to 20 MB, outside version-control and settings folders; pictures through read_image (src-tauri/src/images.rs). Writing goes through save_document, which only saves notes and exports, atomically. Web links have no plugin permission either: the open_link command (src-tauri/src/links.rs) asks the user first. Folder access is remembered by src-tauri/src/access.rs, not by a plugin. webview:allow-print opens the print dialog on macOS, whose web view has no print() of its own (Export as PDF).",
+  "description": "Default permissions for the main window. The page can list the folders the user picks in a dialog, and nothing more on disk: reading goes through the app's own read_document command (src-tauri/src/files.rs), which reads only notes (.md, .markdown, .mdx, .txt) up to 20 MB, outside version-control and settings folders; pictures through read_image (src-tauri/src/images.rs). Writing goes through save_document, which only saves notes and exports, atomically. Web links have no plugin permission either: the open_link command (src-tauri/src/links.rs) asks the user first. Folder access is remembered by src-tauri/src/access.rs, not by a plugin. webview:allow-print opens the print dialog on macOS, whose web view has no print() of its own (Export as PDF). window:allow-set-title names the window after the file in front.",
   "windows": [
     "main"
   ],
@@ -12,6 +12,7 @@
     "dialog:allow-ask",
     "fs:allow-read-dir",
     "core:webview:allow-print",
+    "core:window:allow-set-title",
     "updater:default",
     "process:allow-restart"
   ]

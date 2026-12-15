@@ -23,6 +23,9 @@ import { useRepos } from "./github/useRepos";
 import { useGithubStatus } from "./github/useGithubStatus";
 import { parseGithubPath } from "./workspace/backends";
 import GithubIcon from "./components/GithubIcon";
+import WherePill, { LockIcon } from "./github/WherePill";
+import { whereLabel, windowTitle } from "./github/where";
+import { openExternal, setWindowTitle } from "./workspace/fs";
 import ConfirmHost from "./components/ConfirmHost";
 import GithubDialog from "./components/GithubDialog";
 import SettingsDialog, { SettingsSection } from "./components/SettingsDialog";
@@ -225,6 +228,9 @@ export default function App() {
     return () => window.removeEventListener("keydown", onEsc);
   }, [focus]);
 
+  // The window's own title, as seen in the taskbar and when switching windows.
+  useEffect(() => { void setWindowTitle(windowTitle(active.name, active.path)); }, [active.name, active.path]);
+
   const dirty = ws.isDirty(active);
   // The visual editor shows the body only; the properties panel owns the front matter block.
   const fm = useMemo(() => splitFrontMatter(active.text), [active.text]);
@@ -286,7 +292,7 @@ export default function App() {
                 onClick={() => ws.setActiveId(d.id)}
                 title={d.path ?? d.name}
               >
-                {d.path && schemeOf(d.path) === "github" && <span className="tab-remote" title="On GitHub"><GithubIcon size={14} /></span>}
+                {d.path && schemeOf(d.path) === "github" && <span className="tab-remote" title="On GitHub, read-only"><GithubIcon size={14} /><LockIcon size={14} /></span>}
                 <span className="ellipsis">{d.name}</span>
                 {ws.isDirty(d) && <span className="dirty" aria-label="Unsaved changes" />}
               </button>
@@ -322,6 +328,13 @@ export default function App() {
           </button>
           <span className="autosave-label">Autosave</span>
         </label>
+        <WherePill
+          path={active.path}
+          onSaveCopy={() => void ws.saveAs(ws.activeId)}
+          onOpenLink={(url) => void openExternal(url).catch(() => say("Could not open the browser."))}
+          onCopied={(ok) => say(ok ? "GitHub link copied." : "Could not copy the link.")}
+          onOtherRepo={() => setGithub(true)}
+        />
         <div className="search-wrap">
           <button type="button" className="search-pill" onClick={() => setPalette("")} aria-label="Search or run a command" title="Search or run a command">
             <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="M13 13l4 4" /></svg>
@@ -438,7 +451,7 @@ export default function App() {
           return (
             <button type="button" className={"gh-status" + (here ? " on" : "")} title={label} aria-label={label} onClick={() => setGithub(true)}>
               <GithubIcon size={14} />
-              {here && <span>{here.repo} · {here.ref}</span>}
+              {here && <span>{whereLabel(here).repo} · {whereLabel(here).ref} · {whereLabel(here).state}</span>}
             </button>
           );
         })()}
