@@ -23,8 +23,8 @@ import { useRepos } from "./github/useRepos";
 import { useGithubStatus } from "./github/useGithubStatus";
 import { parseGithubPath } from "./workspace/backends";
 import GithubIcon from "./components/GithubIcon";
-import WherePill, { LockIcon } from "./github/WherePill";
-import { whereLabel, windowTitle } from "./github/where";
+import WherePill, { LockIcon, PencilIcon } from "./github/WherePill";
+import { isProposalRef, whereLabel, windowTitle } from "./github/where";
 import { openExternal, setWindowTitle } from "./workspace/fs";
 import ConfirmHost from "./components/ConfirmHost";
 import GithubDialog from "./components/GithubDialog";
@@ -292,7 +292,9 @@ export default function App() {
                 onClick={() => ws.setActiveId(d.id)}
                 title={d.path ?? d.name}
               >
-                {d.path && schemeOf(d.path) === "github" && <span className="tab-remote" title="On GitHub, read-only"><GithubIcon size={14} /><LockIcon size={14} /></span>}
+                {d.path && schemeOf(d.path) === "github" && (isProposalRef(parseGithubPath(d.path)?.ref ?? "")
+                  ? <span className="tab-remote" title="On GitHub, in your proposal"><GithubIcon size={14} /><PencilIcon size={14} /></span>
+                  : <span className="tab-remote" title="On GitHub. Saving starts a proposal."><GithubIcon size={14} /><LockIcon size={14} /></span>)}
                 <span className="ellipsis">{d.name}</span>
                 {ws.isDirty(d) && <span className="dirty" aria-label="Unsaved changes" />}
               </button>
@@ -376,9 +378,11 @@ export default function App() {
 
       {active.conflict && (
         <div className="banner" role="alert">
-          <span><strong>{active.name}</strong> changed on disk while you had unsaved edits.</span>
+          <span>{active.conflict.github
+            ? <>{active.conflict.github.why} Which version do you want? Both stay in the proposal's history.</>
+            : <><strong>{active.name}</strong> changed on disk while you had unsaved edits.</>}</span>
           <span className="grow" />
-          <button type="button" className="btn" onClick={() => ws.resolveConflict(active.id, "reload")}>Load disk version</button>
+          <button type="button" className="btn" onClick={() => ws.resolveConflict(active.id, "reload")}>{active.conflict.github ? "Load theirs" : "Load disk version"}</button>
           <button type="button" className="btn primary" onClick={() => ws.resolveConflict(active.id, "keep")}>Keep mine</button>
         </div>
       )}

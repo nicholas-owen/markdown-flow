@@ -5,6 +5,7 @@ import {
   pickFolder, pickSavePath, readText, writeText, isSaveConflict, rememberAccess, drafts,
 } from "./fs";
 import { isRemotePath } from "./backends";
+import { saveToGithub } from "../github/proposals";
 import { decideExternal, nextUntitledName } from "./logic";
 
 export interface Doc {
@@ -14,8 +15,11 @@ export interface Doc {
   text: string;
   /** Text as last read from, or written to, disk (or "" for a new untitled document). */
   savedText: string;
-  /** Set when the file changed on disk while there were unsaved edits here. */
-  conflict: { diskText: string } | null;
+  /**
+   * Set when the file changed on disk while there were unsaved edits here. For a GitHub file,
+   * `github` says why, and where the other version is (on the proposal's branch).
+   */
+  conflict: { diskText: string; github?: { path: string; why: string } } | null;
 }
 
 const SESSION_KEY = "mf-session";
@@ -152,15 +156,36 @@ export function useWorkspace() {
     const d = docsRef.current.find((x) => x.id === id);
     if (!d) return false;
     if (isTauri() && d.path && isRemotePath(d.path)) {
-      // GitHub files cannot be saved back yet: offer a copy on this computer instead.
-      const ok = await confirmAsk(
-        `${d.name} is on GitHub, and this version of markdown-flow can't save changes back to it yet.
-
-Save a copy on this computer instead?`,
-        "Can't save to GitHub",
-        "Save a copy",
-      );
-      return ok ? saveAs(id) : false;
+      // A GitHub file is saved as part of a proposal, never over the main version. The edits
+      // stay in the tab, and in the crash-recovery copy, until GitHub has the commit.
+      const text = d.text;
+      let out;
+      try {
+        out = await saveToGithub(d.path, text, d.name);
+      } catch (e) {
+        flash(`Not saved to GitHub: ${e instanceof Error ? e.message : String(e)} Your changes are still here.`);
+        return false;
+      }
+      switch (out.kind) {
+        case "cancelled":
+          return false;
+        case "read_only": {
+          const ok = await confirmAsk(`${out.reason}\n\nSave a copy on this computer instead?`, "Can't save to GitHub", "Save a copy");
+          return ok ? saveAs(id) : false;
+        }
+        case "differs": {
+          const github = { path: out.path, why: out.why };
+          patch(id, (cur) => ({ ...cur, conflict: { diskText: out.theirs, github } }));
+          flash(out.why);
+          return false;
+        }
+        case "saved": {
+          const path = out.path;
+          patch(id, (cur) => ({ ...cur, path, savedText: text, conflict: null }));
+          flash(out.note ?? `Saved to your proposal “${out.proposal.title}”.`);
+          return true;
+        }
+      }
     }
     if (isTauri() && d.path) {
       if (await changedOnDisk(d)) {
@@ -224,6 +249,8 @@ Save a copy on this computer instead?`,
     patch(id, (d) => {
       if (!d.conflict) return d;
       const disk = d.conflict.diskText;
+      // On GitHub, either choice carries on in the proposal: "Keep mine" saves over theirs there.
+      if (d.conflict.github) d = { ...d, path: d.conflict.github.path };
       return choice === "reload"
         ? { ...d, text: disk, savedText: disk, conflict: null }
         : { ...d, savedText: disk, conflict: null }; // keep mine: now differs from disk, so it saves over it

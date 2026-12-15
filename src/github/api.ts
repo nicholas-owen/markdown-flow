@@ -24,7 +24,9 @@ export const githubSignOut = () => call<void>("github_sign_out");
 /** Why GitHub said no, as the Rust side sorts it (src-tauri/src/github/mod.rs, error_kind), plus "offline". */
 export type GithubErrorKind =
   | "sso" | "ip_blocked" | "rate_limited" | "not_found" | "forbidden" | "signed_out" | "conflict" | "server" | "other"
-  | "offline";
+  | "offline"
+  // From saving (src-tauri/src/github/write.rs):
+  | "moved" | "rules" | "secret" | "too_large" | "invalid" | "cancelled";
 
 /** A refusal from GitHub, with its kind and, for single sign-on, where to sign on. */
 export class GithubError extends Error {
@@ -60,6 +62,12 @@ export function explain(kind: GithubErrorKind, ghMessage: string | null): string
     case "conflict": return "Someone else changed the same part. Bring in their changes first.";
     case "server": return "GitHub is having trouble. Try again in a moment.";
     case "offline": return "Could not reach GitHub. Check your internet connection.";
+    case "moved": return "Your proposal changed on GitHub since this was opened (another computer or a co-author saved first).";
+    case "rules": return ghMessage ?? "This repository's rules don't allow this change.";
+    case "secret": return "GitHub found something that looks like a password or key, and refused the save. Remove it, then save again.";
+    case "too_large": return ghMessage ?? "This is too large to save to GitHub.";
+    case "invalid": return ghMessage ?? "markdown-flow can't save this to GitHub.";
+    case "cancelled": return "Cancelled.";
     default: return ghMessage ?? "GitHub refused this request.";
   }
 }
