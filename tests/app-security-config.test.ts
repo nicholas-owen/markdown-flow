@@ -63,6 +63,8 @@ describe("what the page may ask the back end to do", () => {
   it("has only the permissions it needs", () => {
     expect([...ids].sort()).toEqual([
       "core:default",
+      // Opens the print dialog on macOS, for Export as PDF.
+      "core:webview:allow-print",
       "dialog:allow-ask",
       "dialog:allow-open",
       "dialog:allow-save",
