@@ -118,6 +118,7 @@ describe("what the page may ask of GitHub", () => {
       "github_bring_in_latest",
       "github_device_poll",
       "github_device_start",
+      "github_find_pull",
       "github_open_pull",
       "github_proposal_status",
       "github_repo_access",

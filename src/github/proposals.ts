@@ -1,6 +1,6 @@
 import { GithubError } from "./api";
 import { branchHead, forgetRepo, openedAt, readBlob, treeAt } from "./backend";
-import { RepoAccess, openPull, repoAccess, saveProposal, startProposal, utf8Base64 } from "./writeApi";
+import { RepoAccess, bringInLatest, findPull, openPull, pullStatus, repoAccess, saveProposal, startProposal, utf8Base64, type PullStatus } from "./writeApi";
 import { decodeRef, encodeRef, formatGithubPath, parseGithubPath } from "../workspace/backends";
 
 /**
@@ -15,6 +15,12 @@ export interface Proposal {
   repo: string;
   /** The branch it is proposed to, usually the default branch. */
   base: string;
+  /** The commit it started from, on `base`. */
+  baseOid?: string;
+  /** Whether GitHub opened its pull request as a draft (not offered for every repository). */
+  openedAsDraft?: boolean;
+  /** Whether it was sent for review from this app. */
+  sent?: boolean;
   branch: string;
   /** The commit the branch points at, as far as this computer knows. Every save names it. */
   headOid: string;
@@ -26,6 +32,7 @@ export interface Proposal {
 }
 
 const STORE_KEY = "mf-proposals";
+const FINISHED_KEY = "mf-proposals-finished";
 const repoKey = (owner: string, repo: string) => `${owner}/${repo}`.toLowerCase();
 
 function readStore(): Record<string, Proposal> {
@@ -48,11 +55,82 @@ export function forgetProposal(owner: string, repo: string) {
   writeStore(all);
 }
 
+/**
+ * Proposals whose pull request was merged or closed, by branch: their tabs say so, and saving
+ * from them starts a new proposal. The most recent 50 are kept.
+ */
+export interface Finished { owner: string; repo: string; branch: string; base: string; baseOid?: string; state: "published" | "closed"; number: number | null; url: string; title: string }
+
+function readFinished(): Finished[] {
+  try { const v = JSON.parse(localStorage.getItem(FINISHED_KEY) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+export function finishedFor(owner: string, repo: string, branch: string): Finished | null {
+  const k = repoKey(owner, repo);
+  return readFinished().find((f) => repoKey(f.owner, f.repo) === k && f.branch === branch) ?? null;
+}
+function rememberFinished(p: Proposal, state: Finished["state"]) {
+  const rest = readFinished().filter((f) => !(repoKey(f.owner, f.repo) === repoKey(p.owner, p.repo) && f.branch === p.branch));
+  const f: Finished = { owner: p.owner, repo: p.repo, branch: p.branch, base: p.base, baseOid: p.baseOid, state, number: p.number, url: p.url, title: p.title };
+  try { localStorage.setItem(FINISHED_KEY, JSON.stringify([f, ...rest].slice(0, 50))); } catch { /* this session only */ }
+}
+function finish(p: Proposal, state: Finished["state"]) {
+  rememberFinished(p, state);
+  if (state === "published" && p.base) forgetRepo({ owner: p.owner, repo: p.repo, ref: p.base }); // the merge changed it
+  forgetProposal(p.owner, p.repo);
+}
+
 /** Whether a path is on one of the app's proposal branches. */
 export const onProposalBranch = (path: string | null) => {
   const p = path ? parseGithubPath(path) : null;
   return !!p && decodeRef(p.ref).startsWith("mf/");
 };
+
+/**
+ * Where to open a GitHub file from: a file the open proposal has changed opens from the
+ * proposal's branch, so its tab is the proposal's version (and the one already open, if it is).
+ * Anything else opens where it was asked for.
+ */
+export function preferProposal(path: string): string {
+  const p = parseGithubPath(path);
+  if (!p || !p.path) return path;
+  const proposal = proposalFor(p.owner, p.repo);
+  if (!proposal || decodeRef(p.ref) !== proposal.base || !proposal.files.includes(p.path)) return path;
+  return onBranch(p, proposal.branch);
+}
+
+/** The other way: where the file list shows a file open from the proposal's branch. */
+export function listedPath(path: string): string {
+  const p = parseGithubPath(path);
+  if (!p || !p.path) return path;
+  const proposal = proposalFor(p.owner, p.repo);
+  if (!proposal || decodeRef(p.ref) !== proposal.branch) return path;
+  return onBranch(p, proposal.base);
+}
+
+/**
+ * Catches up with the branch of a file open from GitHub, the main version or a proposal's: if
+ * it has moved on GitHub (a merge, the website, another computer, a co-author), its files are
+ * read afresh, and for a proposal this computer's record moves with it. The caller then compares
+ * each open tab with the new version: tabs without edits reload, tabs with edits ask which
+ * version to keep. Returns whether the branch had moved.
+ */
+export async function catchUp(path: string): Promise<boolean> {
+  const p = parseGithubPath(path);
+  if (!p) return false;
+  const branch = decodeRef(p.ref);
+  if (/^([0-9a-f]{40}|[0-9a-f]{64})$/i.test(branch)) return false; // a commit never moves
+  const head = await branchHead(p.owner, p.repo, branch).catch((e) => {
+    if (e instanceof GithubError && e.kind === "not_found") return null; // a tag, or a deleted branch
+    throw e;
+  });
+  if (!head) return false;
+  const opened = await openedAt(path);
+  const proposal = proposalFor(p.owner, p.repo);
+  if (proposal?.branch === branch && proposal.headOid !== head) rememberProposal({ ...proposal, headOid: head });
+  if (opened.commit === head) return false;
+  forgetRepo({ owner: p.owner, repo: p.repo, ref: p.ref });
+  return true;
+}
 
 /** A proposal's title: the note's first heading, or "Update <file>". */
 export function titleFor(text: string, fileName: string): string {
@@ -124,6 +202,32 @@ export async function saveToGithub(path: string, text: string, fileName: string)
   let proposal = proposalFor(owner, repo);
   const opened = await openedAt(path);
 
+  // A tab from a proposal that was published or closed: its edits go to the open proposal, or
+  // a new one from the main version as it is now, unless the file changed there meanwhile.
+  const finished = ref.startsWith("mf/") ? finishedFor(owner, repo, ref) : null;
+  if (finished) {
+    const known = [opened.blob];
+    if (finished.baseOid) known.push((await fileAt(owner, repo, finished.baseOid, p.path)).blob);
+    if (proposal) {
+      const there = await fileAt(owner, repo, proposal.headOid, p.path);
+      if (!known.includes(there.blob)) {
+        return { kind: "differs", theirs: there.text ?? "", path: onBranch(p, proposal.branch), why: `${fileName} is different in your proposal “${proposal.title}”.` };
+      }
+      return commit(proposal, p.path, text, fileName, proposal.headOid);
+    }
+    const head = await branchHead(owner, repo, finished.base);
+    const there = await fileAt(owner, repo, head, p.path);
+    if (!known.includes(there.blob)) {
+      return {
+        kind: "differs", theirs: there.text ?? "", path: onBranch(p, finished.base),
+        why: `${fileName} has changed in the main version since your proposal was ${finished.state === "published" ? "published" : "closed"}.`,
+      };
+    }
+    const started = await start(owner, repo, finished.base, head, text, fileName);
+    if (!("branch" in started)) return started;
+    return commit(started, p.path, text, fileName, started.headOid);
+  }
+
   // A proposal branch this computer has no record of (a cleared store, another computer):
   // carry on with it, from the version that was opened.
   if (ref.startsWith("mf/") && (!proposal || proposal.branch !== ref)) {
@@ -133,19 +237,10 @@ export async function saveToGithub(path: string, text: string, fileName: string)
   }
 
   if (!proposal) {
-    const access = await accessFor(owner, repo);
-    if (access.route !== "branch") return { kind: "read_only", reason: readOnlyReason(owner, repo, access) };
     if (!opened.commit) throw new GithubError("Can't tell which version of this file was opened. Open it again from the repository.", "invalid");
-    const title = titleFor(text, fileName);
-    let started;
-    try {
-      started = await startProposal(owner, repo, opened.commit, title);
-    } catch (e) {
-      if (e instanceof GithubError && e.kind === "cancelled") return { kind: "cancelled" };
-      throw e;
-    }
-    proposal = { owner, repo, base: ref, branch: started.branch, headOid: started.head_oid, number: null, url: "", title, files: [] };
-    rememberProposal(proposal);
+    const started = await start(owner, repo, ref, opened.commit, text, fileName);
+    if (!("branch" in started)) return started;
+    proposal = started;
   } else if (ref !== proposal.branch) {
     // Saved from another branch (usually main) into the open proposal: only if the proposal
     // hasn't changed this file, or saving would undo its changes there.
@@ -158,6 +253,23 @@ export async function saveToGithub(path: string, text: string, fileName: string)
     }
   }
   return commit(proposal, p.path, text, fileName, proposal.headOid);
+}
+
+/** Starts a proposal on `base` at `baseOid`, after checking access and asking the user. */
+async function start(owner: string, repo: string, base: string, baseOid: string, text: string, fileName: string): Promise<Proposal | SaveOutcome> {
+  const access = await accessFor(owner, repo);
+  if (access.route !== "branch") return { kind: "read_only", reason: readOnlyReason(owner, repo, access) };
+  const title = titleFor(text, fileName);
+  let started;
+  try {
+    started = await startProposal(owner, repo, baseOid, title);
+  } catch (e) {
+    if (e instanceof GithubError && e.kind === "cancelled") return { kind: "cancelled" };
+    throw e;
+  }
+  const proposal: Proposal = { owner, repo, base, baseOid, branch: started.branch, headOid: started.head_oid, number: null, url: "", title, files: [] };
+  rememberProposal(proposal);
+  return proposal;
 }
 
 const onBranch = (p: { owner: string; repo: string; path: string }, branch: string) =>
@@ -194,7 +306,7 @@ async function commit(proposal: Proposal, filePath: string, text: string, fileNa
   if (saved.number === null) {
     try {
       const pr = await openPull(owner, repo, branch, saved.base, saved.title, pullBody(saved.files));
-      saved = { ...saved, number: pr.number, url: pr.url };
+      saved = { ...saved, number: pr.number, url: pr.url, openedAsDraft: pr.draft };
       rememberProposal(saved);
     } catch (e) {
       // The save itself worked: the pull request is tried again at the next save.
@@ -202,4 +314,87 @@ async function commit(proposal: Proposal, filePath: string, text: string, fileNa
     }
   }
   return { kind: "saved", path: onBranch({ owner, repo, path: filePath }, branch), proposal: saved, note };
+}
+
+// ---- Where a proposal stands --------------------------------------------------------------------
+
+export type ProposalState = "draft" | "in_review" | "main_changed" | "published" | "closed";
+
+/** What the pill says about the proposal a tab belongs to. */
+export interface ProposalView {
+  owner: string;
+  repo: string;
+  branch: string;
+  base: string;
+  state: ProposalState;
+  title: string;
+  number: number | null;
+  url: string;
+  /** Commits on the main version the proposal doesn't have yet. */
+  behindBy: number;
+}
+
+/** The pill's state from GitHub's answer. "Main changed" comes first: it's the one to act on. */
+export function stateFrom(p: Pick<Proposal, "sent" | "openedAsDraft">, s: Pick<PullStatus, "state" | "draft" | "behind_by">): ProposalState {
+  if (s.state === "merged") return "published";
+  if (s.state === "closed") return "closed";
+  if (s.behind_by > 0) return "main_changed";
+  // Where GitHub opened it as a draft, "ready for review" on GitHub counts too.
+  return p.sent || (p.openedAsDraft !== false && !s.draft) ? "in_review" : "draft";
+}
+
+/**
+ * Where the proposal of the file at `path` stands, asking GitHub. Null for a file that isn't on
+ * a proposal's branch. A proposal found merged or closed is finished here: the next save starts
+ * a new one.
+ */
+export async function proposalView(path: string): Promise<ProposalView | null> {
+  const p = parseGithubPath(path);
+  if (!p) return null;
+  const branch = decodeRef(p.ref);
+  if (!branch.startsWith("mf/")) return null;
+  const { owner, repo } = p;
+  const done = finishedFor(owner, repo, branch);
+  if (done) return { owner, repo, branch, base: done.base, state: done.state, title: done.title, number: done.number, url: done.url, behindBy: 0 };
+  let proposal = proposalFor(owner, repo);
+  const view = (pr: Proposal, state: ProposalState, behindBy = 0): ProposalView =>
+    ({ owner, repo, branch, base: pr.base, state, title: pr.title, number: pr.number, url: pr.url, behindBy });
+  if (!proposal || proposal.branch !== branch || proposal.number === null) {
+    // No record of this proposal's pull request here (another computer, a cleared store, or a
+    // pull request that couldn't be opened): look for it on GitHub by its branch.
+    const number = await findPull(owner, repo, branch);
+    const fallback: Proposal = proposal?.branch === branch ? proposal : {
+      owner, repo, base: "", branch, headOid: "", number: null, url: "", title: branch.split("/").slice(2).join("/"), files: [],
+    };
+    if (number === null) return view(fallback, "draft");
+    const status = await pullStatus(owner, repo, number);
+    const found: Proposal = { ...fallback, base: status.base, number, url: status.url, headOid: fallback.headOid || status.head_oid };
+    const state = stateFrom(found, status);
+    if (state === "published" || state === "closed") {
+      if (proposal?.branch === branch) finish(found, state);
+      else rememberFinished(found, state);
+    } else if (!proposal || proposal.branch === branch) {
+      rememberProposal(found); // this computer carries on with it
+    }
+    return view(found, state, status.behind_by);
+  }
+  const status = await pullStatus(owner, repo, proposal.number);
+  const state = stateFrom(proposal, status);
+  if (state === "published" || state === "closed") finish(proposal, state);
+  return view(proposal, state, status.behind_by);
+}
+
+/**
+ * Brings the latest from the main version into the proposal, as a merge GitHub makes. On
+ * "conflict" nothing changes: both sides changed the same lines.
+ */
+export async function bringIn(owner: string, repo: string) {
+  const proposal = proposalFor(owner, repo);
+  if (!proposal) throw new GithubError("There's no open proposal here.", "invalid");
+  const r = await bringInLatest(owner, repo, proposal.branch, proposal.base);
+  if (r.outcome === "merged" && r.oid) {
+    rememberProposal({ ...proposal, headOid: r.oid });
+    forgetRepo({ owner, repo, ref: proposal.branch });
+  }
+  return r;
 }

@@ -6,7 +6,7 @@ import type { Heading } from "../workspace/outline";
 import { relativePath } from "../workspace/useFileIndex";
 import type { TreeEntry } from "../workspace/tree";
 import { baseName } from "../workspace/fs";
-import { parseGithubPath } from "../workspace/backends";
+import { decodeRef, parseGithubPath } from "../workspace/backends";
 import type { RepoInfo } from "../github/repos";
 
 interface Row {
@@ -110,7 +110,7 @@ export default function Palette({ initial, commands, docs, files, repos, folder,
     const others = files.filter((f) => !openPaths.has(f.path));
     // Say which folder or repository the files belong to.
     const here = folder ? parseGithubPath(folder) : null;
-    const filesLabel = here ? `Files · ${here.owner}/${here.repo} (${here.ref})` : folder ? `Files · ${baseName(folder)}` : "Files";
+    const filesLabel = here ? `Files · ${here.owner}/${here.repo} (${decodeRef(here.ref)})` : folder ? `Files · ${baseName(folder)}` : "Files";
     const current = here ? `${here.owner}/${here.repo}`.toLowerCase() : null;
     const repoRow = (r: RepoInfo, indexes: number[] = []): Row => ({
       key: `repo:${r.full_name}`, kind: "repo", title: r.full_name, indexes,

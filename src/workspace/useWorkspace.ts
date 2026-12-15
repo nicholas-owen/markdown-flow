@@ -4,8 +4,8 @@ import {
   baseName, confirmAsk, confirmDiscard, downloadWeb, isTauri, launchFiles, onLaunchFiles, pickFilePath, pickFileWeb,
   pickFolder, pickSavePath, readText, writeText, isSaveConflict, rememberAccess, drafts,
 } from "./fs";
-import { isRemotePath } from "./backends";
-import { saveToGithub } from "../github/proposals";
+import { isRemotePath, parseGithubPath } from "./backends";
+import { catchUp, preferProposal, saveToGithub } from "../github/proposals";
 import { decideExternal, nextUntitledName } from "./logic";
 
 export interface Doc {
@@ -93,9 +93,17 @@ export function useWorkspace() {
     setActiveId(doc.id);
   }, []);
 
-  const openPath = useCallback(async (path: string) => {
+  // checkExternal is defined further down; opening an already-open GitHub file runs it.
+  const checkExternalRef = useRef<() => Promise<void>>(async () => {});
+
+  const openPath = useCallback(async (asked: string) => {
+    const path = isRemotePath(asked) ? preferProposal(asked) : asked; // your proposal's version, if it has one
     const existing = docsRef.current.find((d) => d.path === path);
-    if (existing) { setActiveId(existing.id); return; }
+    if (existing) {
+      setActiveId(existing.id);
+      if (isRemotePath(path)) void checkExternalRef.current(); // it may be out of date: GitHub doesn't say when it changes
+      return;
+    }
     const text = await readText(path);
     addDoc({ id: newId(), path, name: baseName(path), text, savedText: text, conflict: null });
     void rememberAccess(path);
@@ -209,6 +217,35 @@ export function useWorkspace() {
     return saveAs(id);
   }, [patch, saveAs, flash, changedOnDisk]);
 
+  /**
+   * Moves a tab onto another version of its file, such as from a finished proposal's branch to
+   * the main version. Unsaved edits are only dropped if the user agrees. If that version is
+   * already open in another tab, that tab comes to the front and this one closes.
+   */
+  const switchVersion = useCallback(async (id: string, path: string) => {
+    const d = docsRef.current.find((x) => x.id === id);
+    if (!d) return false;
+    if (isDirty(d) && !(await confirmAsk(
+      `${d.name} has unsaved changes. Switch to the other version and discard them?\n\nTo keep them, choose Cancel, then Save: they go into a new proposal.`,
+      "Unsaved changes", "Discard and switch",
+    ))) return false;
+    const other = docsRef.current.find((x) => x.path === path && x.id !== id);
+    if (other) {
+      setActiveId(other.id);
+      setDocs((all) => all.filter((x) => x.id !== id));
+      void checkExternalRef.current(); // it may be out of date
+      return true;
+    }
+    if (isRemotePath(path)) await catchUp(path).catch(() => false); // read it as it is now
+    let text: string;
+    try { text = await readText(path); } catch (e) {
+      flash(`Couldn't open the other version: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    }
+    patch(id, (cur) => ({ ...cur, path, name: baseName(path), text, savedText: text, conflict: null }));
+    return true;
+  }, [patch, flash]);
+
   const closeDoc = useCallback(async (id: string) => {
     const d = docsRef.current.find((x) => x.id === id);
     if (!d) return;
@@ -282,8 +319,17 @@ export function useWorkspace() {
   // External changes: when the window regains focus, compare every open file with its disk copy.
   const checkExternal = useCallback(async () => {
     if (!isTauri()) return;
+    // GitHub files are read from a copy of their branch: first see whether any open file's
+    // branch (the main version or a proposal's) has moved on GitHub, once per branch.
+    const branches = new Map<string, string>();
+    for (const d of docsRef.current) {
+      const p = d.path && isRemotePath(d.path) ? parseGithubPath(d.path) : null;
+      if (p) branches.set(`${p.owner}/${p.repo}@${p.ref}`.toLowerCase(), d.path!);
+    }
+    await Promise.all([...branches.values()].map((path) => catchUp(path).catch(() => false))); // offline: check again next time
     for (const d of docsRef.current) {
       if (!d.path) continue;
+      const onGithub = isRemotePath(d.path);
       let disk: string;
       try { disk = await readText(d.path); } catch { continue; }
       const cur = docsRef.current.find((x) => x.id === d.id);
@@ -291,11 +337,16 @@ export function useWorkspace() {
       const action = decideExternal(cur, disk);
       if (action === "reload") {
         patch(d.id, (x) => ({ ...x, text: disk, savedText: disk }));
-        flash(`${d.name} was changed outside the app and has been reloaded`);
+        flash(onGithub ? `${d.name} was changed on GitHub and has been reloaded` : `${d.name} was changed outside the app and has been reloaded`);
       }
-      else if (action === "conflict") patch(d.id, (x) => ({ ...x, conflict: { diskText: disk } }));
+      else if (action === "conflict") {
+        const github = onGithub ? { path: d.path, why: `${d.name} was changed on GitHub (on the website, another computer or by a co-author) while you had unsaved edits.` } : undefined;
+        patch(d.id, (x) => ({ ...x, conflict: { diskText: disk, github } }));
+      }
     }
   }, [patch, flash]);
+
+  checkExternalRef.current = checkExternal;
 
   useEffect(() => {
     const onFocus = () => { void checkExternal(); };
@@ -421,5 +472,8 @@ export function useWorkspace() {
     docs, active, activeId, folder, autosave, dirtyCount, notice, recovery,
     setActiveId, setText, open, openPath, openFolder, openRemoteFolder, newDoc, save, saveAs, closeDoc, cycle,
     setAutosave, setRecovery, clearRecovery, resolveConflict, isDirty,
+    /** Compares every open file with its saved copy now, as when the window regains focus. */
+    recheck: checkExternal,
+    switchVersion,
   };
 }

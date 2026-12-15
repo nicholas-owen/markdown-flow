@@ -185,6 +185,7 @@ pub fn run() {
             github::write::github_open_pull,
             github::write::github_send_for_review,
             github::write::github_proposal_status,
+            github::write::github_find_pull,
             github::write::github_bring_in_latest
         ])
         .setup(|app| {

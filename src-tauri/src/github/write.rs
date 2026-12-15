@@ -389,6 +389,26 @@ pub struct ProposalStatus {
     pub url: String,
 }
 
+/// The newest pull request from one of the user's own proposal branches, in this repository,
+/// open or not: for a proposal this computer has no record of (another computer, a cleared
+/// store). None if there isn't one.
+#[tauri::command]
+pub async fn github_find_pull(owner: String, repo: String, branch: String) -> Result<Option<u64>> {
+    check_repo(&owner, &repo)?;
+    own(&branch, &login().await?)?;
+    let found = rest(Method::GET, &format!("/repos/{owner}/{repo}/pulls?head={owner}:{}&state=all&per_page=1", path_branch(&branch)), None).await?;
+    Ok(newest_pull(&found, &owner, &repo, &branch))
+}
+
+/// The pull request's number from GitHub's list, only if it really is from that branch of this
+/// repository (not a fork's branch of the same name).
+pub fn newest_pull(list: &Value, owner: &str, repo: &str, branch: &str) -> Option<u64> {
+    let pr = list.as_array()?.first()?;
+    let head_ref = pr.pointer("/head/ref").and_then(|r| r.as_str())?;
+    let head_repo = pr.pointer("/head/repo/full_name").and_then(|r| r.as_str())?;
+    (head_ref == branch && head_repo.eq_ignore_ascii_case(&format!("{owner}/{repo}"))).then(|| pr.get("number").and_then(|n| n.as_u64())).flatten()
+}
+
 /// Where a proposal stands: open, published or closed, and how far behind the main version.
 #[tauri::command]
 pub async fn github_proposal_status(owner: String, repo: String, number: u64) -> Result<ProposalStatus> {
@@ -506,6 +526,15 @@ mod tests {
         assert!(!own_open_pull(&pr("open", "feature", "acme/docs"), "acme", "docs", "alice"), "not a proposal branch");
         assert!(!own_open_pull(&pr("open", "mf/alice/x-0001", "alice/docs"), "acme", "docs", "alice"), "from a fork");
         assert!(!own_open_pull(&json!({}), "acme", "docs", "alice"));
+    }
+
+    #[test]
+    fn a_pull_request_is_found_only_from_that_branch_of_this_repository() {
+        let pr = |head: &str, repo: &str| json!([{ "number": 12, "head": { "ref": head, "repo": { "full_name": repo } } }]);
+        assert_eq!(newest_pull(&pr("mf/alice/x-0001", "acme/docs"), "acme", "docs", "mf/alice/x-0001"), Some(12));
+        assert_eq!(newest_pull(&pr("mf/alice/x-0001", "eve/docs"), "acme", "docs", "mf/alice/x-0001"), None, "a fork");
+        assert_eq!(newest_pull(&pr("mf/alice/y-0002", "acme/docs"), "acme", "docs", "mf/alice/x-0001"), None);
+        assert_eq!(newest_pull(&json!([]), "acme", "docs", "mf/alice/x-0001"), None);
     }
 
     #[test]

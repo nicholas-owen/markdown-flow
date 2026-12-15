@@ -1,10 +1,20 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { githubWebUrl, whereLabel, windowTitle } from "../src/github/where";
+import { folderName, githubWebUrl, whereLabel, windowTitle } from "../src/github/where";
 import WherePill from "../src/github/WherePill";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+describe("folder names", () => {
+  it("shows a repository's branch with its slashes", () => {
+    expect(folderName("github://acme/docs@mf%2Falice%2Ftrip-7f3a")).toBe("docs@mf/alice/trip-7f3a");
+    expect(folderName("github://acme/docs@main")).toBe("docs@main");
+    expect(folderName("github://acme/docs@mf%2Falice%2Ftrip-7f3a/guides")).toBe("guides");
+    expect(folderName("C:\\notes\\trips")).toBe("trips");
+    expect(folderName("/home/me/notes")).toBe("notes");
+  });
+});
 
 describe("where a GitHub file lives", () => {
   it("links to the file's page on GitHub", () => {
@@ -66,6 +76,28 @@ describe("the toolbar pill", () => {
     await show("github://acme/docs@main/guides/plan.md");
     expect(pill()!.textContent).toBe("Viewing · acme/docs");
     expect(pill()!.title).toBe("Viewing · acme/docs (main) · guides/plan.md");
+  });
+
+  it("shows a proposal's state, with that state's actions", async () => {
+    const view = { branch: "mf/alice/trip-0001", base: "main", state: "main_changed" as const, title: "Update Trip", number: 44, url: "https://github.com/acme/docs/pull/44", behindBy: 2 };
+    const p = await show("github://acme/docs@mf%2Falice%2Ftrip-0001/plan.md", { view, onBringIn: vi.fn(), onSwitchTo: vi.fn() });
+    expect(pill()!.textContent).toBe("Main changed · Update Trip");
+    expect(pill()!.dataset.tone).toBe("warn");
+    await act(async () => { pill()!.click(); });
+    expect(host.querySelector(".where-head")!.textContent).toContain("2 newer changes");
+    expect(Array.from(host.querySelectorAll(".menu-item")).map((b) => b.textContent).slice(0, 2)).toEqual(["Bring in latest", "Open pull request #44"]);
+    await act(async () => { item("Bring in latest").click(); });
+    expect(p.onBringIn).toHaveBeenCalled();
+    await act(async () => { root!.unmount(); });
+    for (const state of ["published", "closed"] as const) {
+      const q = await show("github://acme/docs@mf%2Falice%2Ftrip-0001/plan.md", { view: { ...view, state, behindBy: 0 }, onSwitchTo: vi.fn() });
+      expect(pill()!.textContent).toBe(`${state === "published" ? "Published" : "Closed"} · #44`);
+      await act(async () => { pill()!.click(); });
+      expect(Array.from(host.querySelectorAll(".menu-item")).map((b) => b.textContent)[0]).toBe("Switch to the main version");
+      await act(async () => { item("Switch to the main version").click(); });
+      expect(q.onSwitchTo).toHaveBeenCalledWith("github://acme/docs@main/plan.md");
+      if (state === "published") { await act(async () => { root!.unmount(); }); host.remove(); }
+    }
   });
 
   it("opens a menu with the file's actions", async () => {

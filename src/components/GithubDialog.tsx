@@ -3,7 +3,7 @@ import GithubIcon from "./GithubIcon";
 import Picker from "./Picker";
 import { DeviceStart, deviceStart, devicePoll, GithubError, githubGet, githubSignOut, githubStatus, GithubStatus } from "../github/api";
 import { forgetRepo } from "../github/backend";
-import { formatGithubPath } from "../workspace/backends";
+import { githubRoot } from "../workspace/backends";
 import { openExternal } from "../workspace/fs";
 import { Access, OrgProblem, listAccess, listBranches, signOnPage } from "../github/repos";
 
@@ -139,7 +139,7 @@ export default function GithubDialog({ onClose, onOpen }: Props) {
       const info = await githubGet<{ default_branch: string }>(`/repos/${r.owner}/${r.repo}`);
       const ref = branch.trim() || info.default_branch;
       forgetRepo({ ...r, ref }); // a fresh look at the branch each time it is opened
-      onOpen(formatGithubPath({ ...r, ref, path: "" }));
+      onOpen(githubRoot(r.owner, r.repo, ref));
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -191,7 +191,7 @@ export default function GithubDialog({ onClose, onOpen }: Props) {
 
         {phase.k === "in" && (
           <form onSubmit={(e) => void openRepo(e)}>
-            <p className="muted">Signed in{phase.login ? <> as <strong>{phase.login}</strong></> : null}. Repositories open read-only for now.</p>
+            <p className="muted">Signed in{phase.login ? <> as <strong>{phase.login}</strong></> : null}. Saving a file from a repository starts a proposal of your own; the main version doesn't change.</p>
             <Picker
               label="Repository"
               value={repoText}

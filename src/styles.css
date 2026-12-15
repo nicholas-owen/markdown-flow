@@ -591,6 +591,15 @@ html[data-focus="on"] .fx-canvas, html[data-focus="on"] .block-hl { display: non
 }
 .where-pill:hover, .where-pill[aria-expanded="true"] { border-color: var(--text-muted); color: var(--text); }
 .where-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Its colour follows the state: grey for reading or finished, accent for a draft, green in
+   review, amber when the main version has moved on. */
+.where-pill[data-tone="draft"] { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.where-pill[data-tone="review"] { color: var(--success); border-color: color-mix(in srgb, var(--success) 45%, transparent); }
+.where-pill[data-tone="warn"] { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 50%, transparent); }
+.where-pill[data-tone="draft"]:hover, .where-pill[data-tone="draft"][aria-expanded="true"] { border-color: var(--accent); }
+.where-pill[data-tone="review"]:hover, .where-pill[data-tone="review"][aria-expanded="true"] { border-color: var(--success); }
+.where-pill[data-tone="warn"]:hover, .where-pill[data-tone="warn"][aria-expanded="true"] { border-color: var(--warning); }
+.where-head-title { font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
 .where-icon { display: inline-flex; flex: none; }
 .where-state { font-weight: 600; }
 @media (max-width: 1379px) { .where-repo { display: none; } }

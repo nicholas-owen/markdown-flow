@@ -42,6 +42,29 @@ export interface Started { branch: string; head_oid: string }
 export interface Opened { number: number; url: string; draft: boolean }
 export interface FileChange { path: string; base64: string }
 
+/** Where a proposal's pull request stands, from GitHub. */
+export interface PullStatus {
+  state: "open" | "closed" | "merged";
+  draft: boolean;
+  head_oid: string;
+  base: string;
+  /** Commits on the main version that the proposal doesn't have yet. */
+  behind_by: number;
+  ahead_by: number;
+  url: string;
+}
+export interface BroughtIn { outcome: "merged" | "up_to_date" | "conflict"; oid: string | null }
+
+export const pullStatus = (owner: string, repo: string, number: number) =>
+  run<PullStatus>("github_proposal_status", { owner, repo, number });
+
+/** The newest pull request from one of the user's own proposal branches, or null. */
+export const findPull = (owner: string, repo: string, branch: string) =>
+  run<number | null>("github_find_pull", { owner, repo, branch });
+
+export const bringInLatest = (owner: string, repo: string, branch: string, from: string) =>
+  run<BroughtIn>("github_bring_in_latest", { owner, repo, branch, from });
+
 export const repoAccess = (owner: string, repo: string) => run<RepoAccess>("github_repo_access", { owner, repo });
 
 export const startProposal = (owner: string, repo: string, baseOid: string, title: string) =>
