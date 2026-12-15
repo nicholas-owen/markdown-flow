@@ -100,6 +100,7 @@ Colours and themes set in a diagram's own front matter (`config:` then `themeVar
 - **Source / Split / Visual** (`Ctrl+1`, `Ctrl+2`, `Ctrl+3`): edit in plain Markdown, side by side, or visually. Scrolling and selections follow between the two panes.
 - **Formatting** in the Visual view: select text for a floating toolbar (headings, bold, italic, strikethrough, code, lists, quote), or click the **+** beside an empty line to insert a table, diagram, code block, divider or note.
 - **Right-click** in either editor, with nothing selected, to insert the same things where you clicked. Choosing a diagram shows the common Mermaid types, learning which you use most (kept on your computer); open it up for all 26, or just type to find one. Hold `Shift` while right-clicking for the usual menu (Paste, spelling).
+- **Text zoom** (`Ctrl` and `+` or `-`, `Ctrl+0` to reset, or `Ctrl` with the mouse wheel): make the document's text bigger or smaller in every view, from 50% to 200%, leaving the rest of the app as it is. The level is remembered.
 - **Find and replace** in the current document (`Ctrl+F`, `Ctrl+H`; on macOS `Cmd+F`, `Cmd+Option+F`).
 - **Command palette** (`Ctrl+P`): run any command, jump to a file, or type `#` to jump to a heading.
 - **Search** across every note in the open folder (`Ctrl+Shift+F`).

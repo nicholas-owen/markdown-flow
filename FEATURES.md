@@ -39,6 +39,8 @@ Shortcuts below are for Windows and Linux. On macOS use `Cmd` in place of `Ctrl`
 
 `Ctrl+B`, `Ctrl+I` and `Ctrl+E` make text bold, italic or code in both views. The full list of shortcuts is in **Settings**, under Keyboard shortcuts.
 
+**Text zoom.** `Ctrl` and `+` makes the document's text bigger and `Ctrl` and `-` makes it smaller, in steps of 10% from 50% to 200%; `Ctrl+0` puts it back to 100%. The `=` key works without `Shift`, and so do the `+`, `-` and `0` keys on the number pad. `Ctrl` with the mouse wheel, or a pinch on a touchpad, over the document does the same. Body text, headings, code, tables and maths grow together in Source, Split and Visual, and in focus mode, while the toolbar, side panel, tabs and status bar stay the same size. Diagrams keep fitting their box. The level shows briefly in the status bar and stays there while it isn't 100%: click it to reset. It's one level for the whole app, kept between launches, and is also in the command palette and in **Settings → Editor**.
+
 ## Diagrams
 
 Diagrams are written as [Mermaid](https://mermaid.js.org) code in a ` ```mermaid ` block, and drawn in the Visual view. Press **Edit** on one to change its code.
@@ -211,7 +213,8 @@ Nothing you save ever replaces someone else's work without asking.
 - **Themes:** light, dark or follow your system, from the purple **M** at the top left.
 - **Animated backgrounds:** several to choose from, or none. They start off, so the app uses almost no processor time until you pick one.
 - **Side panel:** `Ctrl+\` shows or hides it.
-- **Settings** (`Ctrl+,`, or **Settings…** in the M menu): autosave, diagram layout, privacy, updates and the shortcut list.
+- **Text zoom:** `Ctrl` and `+`, `Ctrl` and `-`, and `Ctrl+0` to reset, for the document's text only (see [Writing](#writing)).
+- **Settings** (`Ctrl+,`, or **Settings…** in the M menu): autosave, text zoom, diagram layout, privacy, updates and the shortcut list.
 
 ## Privacy and updates
 

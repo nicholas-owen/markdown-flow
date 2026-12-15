@@ -8,6 +8,8 @@ export type KeyContext = "editor" | "field" | "dialog" | "palette";
 const LAYOUT = new Set(["view.source", "view.split", "view.visual", "view.sidebar", "view.focus"]);
 /** Commands that switch the palette between its modes. */
 const PALETTE = new Set(["nav.quickOpen", "ui.commands"]);
+/** Text zoom changes no document and moves nothing, so it works wherever the keyboard is. */
+const ZOOM = new Set(["view.zoomIn", "view.zoomOut", "view.zoomReset"]);
 
 export function keyContext(target: EventTarget | null, doc: Document = document): KeyContext {
   // Every dialog sits on a ".scrim" covering the window.
@@ -21,6 +23,7 @@ export function keyContext(target: EventTarget | null, doc: Document = document)
 }
 
 export function shortcutAllowed(id: string, context: KeyContext): boolean {
+  if (ZOOM.has(id)) return true;
   if (context === "dialog") return false;
   if (context === "palette") return PALETTE.has(id);
   if (context === "field") return !LAYOUT.has(id) && id !== "edit.note";

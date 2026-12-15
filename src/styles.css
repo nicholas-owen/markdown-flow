@@ -128,38 +128,43 @@ html[data-play="on"], html[data-play="on"] * { cursor: none !important; }
 .dot { width: 7px; height: 7px; border-radius: 4px; background: var(--success); margin-right: -8px; }
 .dot.unsaved { background: var(--accent); }
 
+/* Text zoom (Ctrl + and -, see textZoom.ts): the document's sizes are written as
+   calc(Npx * var(--z, 1)), so they grow and shrink together while the interface around them,
+   which never reads --z, stays put. Diagrams are drawn at their own size and fit their card. */
+.visual-host, .cm-host, .focus-shell { --z: var(--mf-zoom, 1); }
+
 /* Rendered document (Milkdown / ProseMirror) */
 .visual-host .milkdown { height: 100%; }
-.visual-host .ProseMirror { outline: none; padding: 28px 36px 60px; line-height: 1.7; font-size: 15px; min-height: 100%; }
-.ProseMirror h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 14px; line-height: 1.2; }
-.ProseMirror h2 { font-size: 22px; letter-spacing: -0.01em; margin: 26px 0 10px; }
-.ProseMirror h3 { font-size: 18px; margin: 20px 0 8px; }
-.ProseMirror p { margin: 0 0 10px; }
+.visual-host .ProseMirror { outline: none; padding: 28px 36px 60px; line-height: 1.7; font-size: calc(15px * var(--z, 1)); min-height: 100%; }
+.ProseMirror h1 { font-size: calc(30px * var(--z, 1)); letter-spacing: -0.02em; margin: 0 0 calc(14px * var(--z, 1)); line-height: 1.2; }
+.ProseMirror h2 { font-size: calc(22px * var(--z, 1)); letter-spacing: -0.01em; margin: calc(26px * var(--z, 1)) 0 calc(10px * var(--z, 1)); }
+.ProseMirror h3 { font-size: calc(18px * var(--z, 1)); margin: calc(20px * var(--z, 1)) 0 calc(8px * var(--z, 1)); }
+.ProseMirror p { margin: 0 0 calc(10px * var(--z, 1)); }
 .ProseMirror a { color: var(--accent-text); }
-.ProseMirror ul, .ProseMirror ol { margin: 0 0 10px; padding-left: 24px; }
-.ProseMirror li { margin: 2px 0; }
+.ProseMirror ul, .ProseMirror ol { margin: 0 0 calc(10px * var(--z, 1)); padding-left: calc(24px * var(--z, 1)); }
+.ProseMirror li { margin: calc(2px * var(--z, 1)) 0; }
 .ProseMirror li[data-item-type="task"] { list-style: none; position: relative; }
 .ProseMirror li[data-item-type="task"]::before {
-  content: ""; position: absolute; left: -22px; top: 0.45em; width: 14px; height: 14px;
+  content: ""; position: absolute; left: calc(-22px * var(--z, 1)); top: 0.45em; width: calc(14px * var(--z, 1)); height: calc(14px * var(--z, 1));
   border: 1.5px solid var(--text-muted); border-radius: 4px;
 }
 .ProseMirror li[data-item-type="task"][data-checked="true"]::before { background: var(--accent); border-color: var(--accent); }
 .ProseMirror li[data-item-type="task"][data-checked="true"] { color: var(--text-muted); text-decoration: line-through; }
-.ProseMirror blockquote { margin: 12px 0; padding: 8px 16px; background: var(--accent-tint); border-radius: 12px; color: var(--text); }
+.ProseMirror blockquote { margin: calc(12px * var(--z, 1)) 0; padding: calc(8px * var(--z, 1)) calc(16px * var(--z, 1)); background: var(--accent-tint); border-radius: 12px; color: var(--text); }
 .ProseMirror blockquote p { margin: 0; }
-.ProseMirror code { font-family: var(--font-mono); font-size: 13px; background: var(--accent-tint); color: var(--accent-text); padding: 2px 6px; border-radius: 6px; }
-.ProseMirror pre { background: var(--surface-sunken); border-radius: 12px; padding: 14px 16px; margin: 12px 0; overflow: auto; }
+.ProseMirror code { font-family: var(--font-mono); font-size: calc(13px * var(--z, 1)); background: var(--accent-tint); color: var(--accent-text); padding: 2px 6px; border-radius: 6px; }
+.ProseMirror pre { background: var(--surface-sunken); border-radius: 12px; padding: calc(14px * var(--z, 1)) calc(16px * var(--z, 1)); margin: calc(12px * var(--z, 1)) 0; overflow: auto; }
 .ProseMirror pre code { background: none; color: inherit; padding: 0; }
 /* The code's language, small and coloured in the top right corner of the block */
 .ProseMirror pre[data-language]:not([data-language=""]) { position: relative; }
-.ProseMirror pre[data-language]:not([data-language=""])::after { content: attr(data-language); position: absolute; top: 6px; right: 12px; font: 600 11px/1 var(--font-mono); letter-spacing: 0.03em; color: var(--accent-text); pointer-events: none; user-select: none; }
-.ProseMirror table { border-collapse: separate; border-spacing: 0; width: 100%; margin: 12px 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; font-size: 14px; }
-.ProseMirror th, .ProseMirror td { padding: 8px 14px; text-align: left; border-top: 1px solid var(--border); }
+.ProseMirror pre[data-language]:not([data-language=""])::after { content: attr(data-language); position: absolute; top: calc(6px * var(--z, 1)); right: calc(12px * var(--z, 1)); font: 600 calc(11px * var(--z, 1))/1 var(--font-mono); letter-spacing: 0.03em; color: var(--accent-text); pointer-events: none; user-select: none; }
+.ProseMirror table { border-collapse: separate; border-spacing: 0; width: 100%; margin: calc(12px * var(--z, 1)) 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; font-size: calc(14px * var(--z, 1)); }
+.ProseMirror th, .ProseMirror td { padding: calc(8px * var(--z, 1)) calc(14px * var(--z, 1)); text-align: left; border-top: 1px solid var(--border); }
 .ProseMirror tr:first-child th, .ProseMirror tr:first-child td { border-top: 0; background: var(--surface-sunken); font-weight: 600; }
-.ProseMirror hr { border: 0; border-top: 1px solid var(--border); margin: 20px 0; }
+.ProseMirror hr { border: 0; border-top: 1px solid var(--border); margin: calc(20px * var(--z, 1)) 0; }
 .ProseMirror img { max-width: 100%; border-radius: 8px; }
 .md-image { display: inline-block; max-width: 100%; }
-.img-blocked { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 12px; border: 1px dashed var(--border); border-radius: 8px; background: var(--surface-sunken); font-size: 13px; max-width: 100%; }
+.img-blocked { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 12px; border: 1px dashed var(--border); border-radius: 8px; background: var(--surface-sunken); font-size: calc(13px * var(--z, 1)); max-width: 100%; }
 .img-blocked .img-alt { font-weight: 600; }
 .img-blocked .img-why { color: var(--text-muted); overflow-wrap: anywhere; }
 .img-blocked .img-show { font: inherit; font-size: 12.5px; padding: 2px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: inherit; cursor: pointer; }
@@ -265,12 +270,16 @@ html[data-fx="blaster"] .rail, html[data-fx="blaster"] .side { background: var(-
 .diagram.selected { outline: 2px solid var(--accent); outline-offset: 2px; }
 .diagram-out { display: flex; justify-content: center; overflow-x: auto; }
 .diagram-out svg { max-width: 100%; height: auto; }
+/* A drawn diagram keeps the size it inherits at 100%: text zoom must not reach Mermaid's labels,
+   which are measured once, when the diagram is drawn. */
+.visual-host .diagram-out { font-size: 15px; }
+.focus-shell .visual-host .diagram-out { font-size: 21px; }
 .diagram-bar { position: absolute; top: 8px; right: 8px; z-index: 1; }
 .diagram-bar button, .diagram-foot button { border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); border-radius: 8px; height: 26px; padding: 0 10px; font: 500 12px var(--font-ui); cursor: pointer; opacity: 0; transition: opacity 0.15s; }
 .diagram:hover .diagram-bar button, .diagram:focus-within .diagram-bar button, .diagram-bar button[aria-expanded="true"] { opacity: 1; }
-.diagram-src { display: block; width: 100%; min-height: 110px; margin-top: 12px; resize: vertical; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); padding: 10px 12px; font: 13px/1.6 var(--font-mono); }
+.diagram-src { display: block; width: 100%; min-height: 110px; margin-top: 12px; resize: vertical; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); padding: 10px 12px; font: calc(13px * var(--z, 1))/1.6 var(--font-mono); }
 .diagram-src:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.diagram-err { margin-top: 8px; font-size: 12px; color: #b4233a; }
+.diagram-err { margin-top: calc(8px * var(--z, 1)); font-size: calc(12px * var(--z, 1)); color: #b4233a; }
 :root[data-theme="dark"] .diagram-err { color: #ff8da1; }
 .diagram-err:empty { display: none; }
 
@@ -353,7 +362,7 @@ html[data-focus="on"] .fx-canvas, html[data-focus="on"] .block-hl { display: non
 .focus-shell .visual-host::-webkit-scrollbar { display: none; }
 .focus-shell .visual-host .ProseMirror {
   max-width: 700px; margin: 0 auto; padding: 16vh 28px 50vh;
-  font-family: var(--font-serif); font-size: 21px; line-height: 1.75; color: var(--text); caret-color: var(--accent);
+  font-family: var(--font-serif); font-size: calc(21px * var(--z, 1)); line-height: 1.75; color: var(--text); caret-color: var(--accent);
 }
 .focus-shell .ProseMirror h1, .focus-shell .ProseMirror h2, .focus-shell .ProseMirror h3 { font-family: var(--font-serif); font-weight: 500; letter-spacing: -0.015em; }
 .focus-shell .ProseMirror h1 { font-size: 2.1em; margin: 0 0 0.7em; }
@@ -810,3 +819,18 @@ body:has(.scrim) .im, html[data-play="on"] .im { display: none; }
 .dgm-about code { font: 500 11px var(--font-mono); color: var(--accent-text); }
 .dgm-about span { font-size: 12px; color: var(--text-muted); }
 body:has(.scrim) .dgm, html[data-play="on"] .dgm { display: none; }
+
+/* Text zoom: the level in the status bar (click to reset), in focus mode, and in Settings */
+.zoom-live { display: contents; }
+.zoom-pill { border: 0; background: none; color: inherit; font: inherit; height: 26px; padding: 0 10px; border-radius: 13px; cursor: pointer; transition: background-color 0.3s, color 0.3s; }
+.zoom-pill:hover:not(:disabled) { background: var(--surface-sunken); color: var(--text); }
+.zoom-pill:disabled { cursor: default; }
+.zoom-pill.flash { background: var(--accent-tint); color: var(--accent-text); }
+.zoom-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.zoom-float { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 5; padding: 6px 14px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-card); font: 500 13px var(--font-ui); color: var(--text); pointer-events: none; }
+.sd-zoom { display: flex; align-items: center; gap: 4px; }
+.sd-zoom button { min-width: 30px; height: 28px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
+.sd-zoom button.sd-zoom-reset { font-size: 12.5px; padding: 0 10px; margin-left: 6px; }
+.sd-zoom button:disabled { opacity: 0.45; cursor: default; }
+.sd-zoom button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sd-zoom output { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }

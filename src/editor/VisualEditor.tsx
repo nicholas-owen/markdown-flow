@@ -21,6 +21,7 @@ import { insertBlock, insertPosAt } from "./selectionFormat";
 import { registerFindTarget } from "../find/find";
 import { visualFindPlugin, visualFindTarget } from "../find/visualFind";
 import { findNear, outward, type LineTarget, type SelItem } from "./selectionMirror";
+import { keepScrollPlace, onZoomChange } from "./textZoom";
 
 interface Props {
   value: string;
@@ -336,6 +337,9 @@ export default function VisualEditor({ value, onChange, registerApi, links, docP
     const onFocusOut = () => window.setTimeout(emit, 0);
     document.addEventListener("selectionchange", onSel);
     el.addEventListener("focusout", onFocusOut);
+    // When the text zoom changes, the paragraph (or heading, list item, table row) at the top
+    // stays at the top.
+    const unregisterZoom = onZoomChange(() => keepScrollPlace(el, () => el.querySelectorAll(`.ProseMirror > *, .ProseMirror :is(${LEAF}, tr)`)));
 
     registerApi?.({
       scroller: el,
@@ -370,6 +374,7 @@ export default function VisualEditor({ value, onChange, registerApi, links, docP
       mo.disconnect();
       document.removeEventListener("selectionchange", onSel);
       el.removeEventListener("focusout", onFocusOut);
+      unregisterZoom();
       band.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

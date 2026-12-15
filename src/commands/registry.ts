@@ -8,6 +8,11 @@ export interface Command {
   keys?: string;
   /** A second shortcut that does the same. */
   alsoKeys?: string;
+  /**
+   * Matches the key press itself, in place of `keys`, for a shortcut one string cannot describe
+   * (other keyboard layouts, the numeric keypad). `keys` is still what is shown.
+   */
+  match?: (e: KeyboardEvent) => boolean;
   /** False hides the command (for example, "Save" with nothing to save). */
   enabled?: boolean;
   run: () => void | Promise<void>;

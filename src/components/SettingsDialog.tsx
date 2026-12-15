@@ -2,6 +2,7 @@ import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import { APP } from "../about/info";
 import { DIAGRAM_LAYOUTS, DiagramLayout } from "../editor/diagramLayout";
 import { formatKeys } from "../commands/keys";
+import { ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN, stepZoom } from "../editor/textZoom";
 import { editorShortcuts, type ShortcutRow } from "../commands/editorShortcuts";
 import { forgetAccess, isTauri, rememberedAccess, type RememberedAccess } from "../workspace/fs";
 import { exportsEmbedAllWebImages, setExportsEmbedAllWebImages } from "../export/exportDoc";
@@ -32,6 +33,9 @@ interface Props {
   onLayout: (l: DiagramLayout) => void;
   updater: ReturnType<typeof useUpdater>;
   shortcuts: ShortcutRow[];
+  /** Text zoom, as a percentage. */
+  zoom: number;
+  onZoom: (pct: number) => void;
 }
 
 const Toggle = ({ checked, onChange, label }: { checked: boolean; onChange: (on: boolean) => void; label: string }) => (
@@ -99,7 +103,7 @@ function PrivacySection({ recovery, onRecovery, onClearRecovery }: Pick<Props, "
   );
 }
 
-export default function SettingsDialog({ section, onSection, onClose, autosave, onAutosave, recovery, onRecovery, onClearRecovery, layout, onLayout, updater, shortcuts }: Props) {
+export default function SettingsDialog({ section, onSection, onClose, autosave, onAutosave, recovery, onRecovery, onClearRecovery, layout, onLayout, updater, shortcuts, zoom, onZoom }: Props) {
   const dialog = useRef<HTMLDivElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
   const [mounted, setMounted] = useState(false);
@@ -180,6 +184,14 @@ export default function SettingsDialog({ section, onSection, onClose, autosave, 
               <h3>Editor</h3>
               <Row title="Autosave" hint="Save changes automatically after a short pause.">
                 <Toggle checked={autosave} onChange={onAutosave} label="Autosave" />
+              </Row>
+              <Row title="Text zoom" hint={`The size of the document's text in both editors. ${formatKeys("Mod+=")} and ${formatKeys("Mod+-")} change it, ${formatKeys("Mod+0")} resets it.`}>
+                <div className="sd-zoom" role="group" aria-label="Text zoom">
+                  <button type="button" aria-label="Zoom out" disabled={zoom <= ZOOM_MIN} onClick={() => onZoom(stepZoom(zoom, -1))}>−</button>
+                  <output aria-live="polite">{zoom}%</output>
+                  <button type="button" aria-label="Zoom in" disabled={zoom >= ZOOM_MAX} onClick={() => onZoom(stepZoom(zoom, 1))}>+</button>
+                  <button type="button" className="sd-zoom-reset" disabled={zoom === ZOOM_DEFAULT} onClick={() => onZoom(ZOOM_DEFAULT)}>Reset</button>
+                </div>
               </Row>
             </>
           )}
