@@ -2,17 +2,46 @@
 //! tested on its own. The page asks for writes by name (write.rs); these decide whether Rust
 //! goes ahead. See GITHUB-COLLABORATION-DESIGN.md, "Nothing overwritten".
 
-/// The most one file may be in a save, decoded.
+// ---- Limits ------------------------------------------------------------------------------------
+//
+// Every limit on what the app sends to GitHub, in one place. Each is a single number: the checks
+// and their error messages below, and the tests, are all worked out from these, so changing a
+// limit means changing only its line here. Sizes are in bytes, and text lengths count bytes of
+// UTF-8 (the same as characters for plain English, fewer characters for accents and emoji),
+// which keeps every limit at or below GitHub's own.
+//
+// Before raising a size limit, check:
+// - A save travels as one request, and its files as base64, a third larger again: 25 MB of
+//   files is a request of about 33 MB. Every request has a 60-second time limit (`client()` in
+//   mod.rs), which a large save on a slow connection could reach. Raise that with it.
+// - GitHub's own limits: a file over 100 MB is refused outright, and it warns about files over
+//   50 MB. GitHub doesn't publish a size limit for createCommitOnBranch, the call a save uses.
+// - Large files make a repository slow for everyone who clones it. GitHub suggests Git LFS for
+//   them, which the app doesn't support.
+
+/// The most one file in a save may be, once decoded. Large enough for photos, well under
+/// GitHub's 100 MB refusal and 50 MB warning.
 pub const MAX_FILE: usize = 10 * 1024 * 1024;
-/// The most one save may send, decoded, across all its files.
+/// The most one save may send, once decoded, across all its files (see the 60-second time limit
+/// above before raising it).
 pub const MAX_SAVE: usize = 25 * 1024 * 1024;
-/// The most files one save may change or delete.
+/// The most files one save may change or delete: enough for renaming a heading and fixing the
+/// links to it across a folder.
 pub const MAX_FILES: usize = 100;
+/// The longest description of a save (the commit message), in bytes.
 pub const MAX_MESSAGE: usize = 2_000;
+/// The longest proposal title, in bytes. GitHub allows 256 characters in a pull request title.
 pub const MAX_TITLE: usize = 256;
-/// GitHub's own limit on a pull request's description is 65,536 characters.
+/// The longest proposal description, in bytes. GitHub allows 65,536 characters in a pull
+/// request's description: this leaves room for anything the app adds.
 pub const MAX_BODY: usize = 60_000;
+/// The most reviewers asked at once. GitHub's own limit on one request is 15.
 pub const MAX_REVIEWERS: usize = 15;
+
+/// A size for people: "10 MB".
+pub fn megabytes(bytes: usize) -> String {
+    format!("{} MB", bytes / (1024 * 1024))
+}
 
 /// A GitHub user or organisation name: letters, digits and single hyphens, up to 39 characters.
 pub fn valid_owner(x: &str) -> bool {
@@ -146,7 +175,7 @@ pub fn check_save(files: &[FileChange], deletions: &[String], message: &str) -> 
         writable_path(&f.path)?;
         let size = base64_len(&f.base64).ok_or_else(|| format!("“{}” could not be read", f.path))?;
         if size > MAX_FILE {
-            return Err(format!("“{}” is too large to save to GitHub (over 10 MB)", f.path));
+            return Err(format!("“{}” is too large to save to GitHub (over {})", f.path, megabytes(MAX_FILE)));
         }
         total += size;
         if !seen.insert(f.path.to_ascii_lowercase()) {
@@ -160,7 +189,7 @@ pub fn check_save(files: &[FileChange], deletions: &[String], message: &str) -> 
         }
     }
     if total > MAX_SAVE {
-        return Err("This save is too large for GitHub (over 25 MB). Save fewer pictures at once.".into());
+        return Err(format!("This save is too large for GitHub (over {}). Save fewer pictures at once.", megabytes(MAX_SAVE)));
     }
     Ok(())
 }
@@ -324,6 +353,14 @@ mod tests {
         let nine = "A".repeat(9 * 1024 * 1024 / 3 * 4);
         let three: Vec<FileChange> = (0..3).map(|i| file(&format!("p{i}.png"), &nine)).collect();
         assert!(check_save(&three, &[], "m").is_err(), "too much in all");
+    }
+
+    #[test]
+    fn size_errors_name_the_current_limits() {
+        assert_eq!(megabytes(3 * 1024 * 1024), "3 MB");
+        let big = "A".repeat((MAX_FILE / 3 + 1) * 4);
+        let err = check_save(&[file("big.png", &big)], &[], "m").unwrap_err();
+        assert!(err.contains(&megabytes(MAX_FILE)), "{err}");
     }
 
     #[test]
