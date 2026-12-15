@@ -1,15 +1,18 @@
-// Captures the screenshots in assets/guides/github/ for GITHUB-GUIDE.md.
+// Captures the screenshots in assets/guides/github/ for GITHUB-GUIDE.md, and with --diagrams the
+// diagram examples in assets/guides/feature/ (from diagram-examples.js), and writes DIAGRAMS.md.
 // Needs the dev server (npm run dev) and Microsoft Edge or Google Chrome. Nothing contacts GitHub:
 // the page fakes it (scripts/guide-shots/index.html).
 //   node scripts/guide-shots/capture.mjs            all shots
 //   node scripts/guide-shots/capture.mjs send       one shot
+//   node scripts/guide-shots/capture.mjs --diagrams [pie ...]   diagram examples
 //   add --dark for the dark theme, saved as <name>_dark.png
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-const OUT = path.resolve("assets/guides/github");
+const diagrams = process.argv.includes("--diagrams");
+const OUT = path.resolve(diagrams ? "assets/guides/feature" : "assets/guides/github");
 const BASE = "http://localhost:1420/scripts/guide-shots/";
 const PORT = 9333;
 // What each picture shows: the whole window, or only the parts named (CSS selectors), with a
@@ -47,8 +50,9 @@ const BROWSERS = [
 const browser = BROWSERS.find((b) => existsSync(b));
 if (!browser) throw new Error("No Edge or Chrome found");
 const dark = process.argv.includes("--dark");
-const named = process.argv.slice(2).filter((a) => a !== "--dark");
-const wanted = named.length ? named : Object.keys(SHOTS);
+const named = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const { EXAMPLES } = diagrams ? await import("./diagram-examples.js") : { EXAMPLES: [] };
+const wanted = named.length ? named : diagrams ? EXAMPLES.map((e) => e.id) : Object.keys(SHOTS);
 mkdirSync(OUT, { recursive: true });
 
 const profile = mkdtempSync(path.join(tmpdir(), "mf-shots-"));
@@ -86,6 +90,41 @@ await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, dev
 await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
 
 let failed = 0;
+async function ready() {
+  let title = "";
+  for (let i = 0; i < 100 && title !== "ready" && !title.startsWith("failed"); i++) {
+    await wait(150);
+    title = (await send("Runtime.evaluate", { expression: "document.title", returnByValue: true })).result.value;
+  }
+  return title;
+}
+async function rect(selector) {
+  return (await send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
+    const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect();
+    return r ? { x: r.left, y: r.top, width: r.width, height: r.height, scale: 1 } : null;
+  })()` })).result.value;
+}
+
+if (diagrams) {
+  // The page sizes itself to the diagram: a tall window, so nothing is cut off.
+  await send("Emulation.setDeviceMetricsOverride", { width: 900, height: 2000, deviceScaleFactor: 1.5, mobile: false });
+  for (const id of wanted) {
+    await send("Page.navigate", { url: `${BASE}diagrams.html?d=${encodeURIComponent(id)}${dark ? "&theme=dark" : ""}` });
+    const title = await ready();
+    const clip = title === "ready" ? await rect("#card") : null;
+    if (!clip) { console.error(`${id}: ${title || "timed out"}`); failed++; continue; }
+    const { data } = await send("Page.captureScreenshot", { format: "png", clip });
+    const file = `${id}${dark ? "_dark" : ""}.png`;
+    writeFileSync(path.join(OUT, file), Buffer.from(data, "base64"));
+    console.log(file);
+  }
+  wanted.length = 0; // nothing else to capture
+  // Once every picture is made, the gallery page is written from the same list.
+  if (!named.length && !failed) {
+    try { await import("./diagram-gallery.mjs"); } catch (e) { console.error(e.message); }
+  }
+}
+
 for (const shot of wanted) {
   const want = SHOTS[shot];
   if (!want) { console.error(`${shot}: no such shot`); failed++; continue; }
