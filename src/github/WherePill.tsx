@@ -1,7 +1,7 @@
 import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import { parseGithubPath } from "../workspace/backends";
 import GithubIcon from "../components/GithubIcon";
-import { githubWebUrl, whereLabel } from "./where";
+import { githubWebUrl, isProposalRef, whereLabel } from "./where";
 
 interface Props {
   /** The path of the file in front. The pill shows only for GitHub files. */
@@ -27,6 +27,15 @@ export function LockIcon({ size = 12 }: { size?: number }) {
  * toolbar, with that file's actions in a menu. It gives way before the search box does: the
  * repository name goes first, then the state, leaving the icon.
  */
+/** A pencil: a draft of your own. */
+export function PencilIcon({ size = 12 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M10.5 2.5l3 3L6 13H3v-3z" /><path d="M9 4l3 3" />
+    </svg>
+  );
+}
+
 export default function WherePill({ path, onSaveCopy, onOpenLink, onCopied, onOtherRepo }: Props) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -47,6 +56,7 @@ export default function WherePill({ path, onSaveCopy, onOpenLink, onCopied, onOt
   if (!here) return null;
   const { state, repo, ref } = whereLabel(here);
   const url = githubWebUrl(here);
+  const draft = isProposalRef(here.ref);
   const full = `${state} · ${repo} (${ref})${here.path ? ` · ${here.path}` : ""}`;
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -81,7 +91,7 @@ export default function WherePill({ path, onSaveCopy, onOpenLink, onCopied, onOt
         title={full}
         onClick={() => setOpen((o) => !o)}
       >
-        <span className="where-icon"><LockIcon size={13} /></span>
+        <span className="where-icon">{draft ? <PencilIcon size={13} /> : <LockIcon size={13} />}</span>
         <span className="where-text ellipsis">
           <span className="where-state">{state}</span>
           <span className="where-repo"> · {repo}</span>
@@ -92,7 +102,9 @@ export default function WherePill({ path, onSaveCopy, onOpenLink, onCopied, onOt
           <div className="where-head">
             <span className="where-head-repo"><GithubIcon size={14} />{repo}</span>
             <span className="muted small">{ref}{here.path ? ` · ${here.path}` : ""}</span>
-            <span className="muted small">Read-only. Changes can't be saved back to GitHub yet.</span>
+            <span className="muted small">{draft
+              ? "Your proposal. Saving adds to it. The main version doesn't change unless someone merges it on GitHub."
+              : "Saving starts a proposal of your own. The main version doesn't change."}</span>
           </div>
           <div className="menu-sep" role="separator" />
           <button type="button" className="menu-item" onClick={go(onSaveCopy)}>Save a copy…</button>

@@ -46,6 +46,17 @@ export interface GithubPath {
   path: string;
 }
 
+/**
+ * A branch name as it sits in a path. Branch names may hold "/" ("mf/alice/trip-7f3a"), which
+ * would end the ref early, so the ref is URL-encoded: "mf%2Falice%2Ftrip-7f3a".
+ */
+export const encodeRef = (branch: string) => encodeURIComponent(branch);
+
+/** The branch name back from a path's ref. A stray "%" (a branch really called "50%") stays as it is. */
+export function decodeRef(ref: string): string {
+  try { return decodeURIComponent(ref); } catch { return ref; }
+}
+
 export function formatGithubPath({ owner, repo, ref, path }: GithubPath): string {
   const inner = path.replace(/^\/+/, "");
   return `github://${owner}/${repo}@${ref}${inner ? "/" + inner : ""}`;

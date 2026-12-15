@@ -1,9 +1,4 @@
-import { parseGithubPath, type GithubPath } from "../workspace/backends";
-
-/** A branch name as people write it. Proposal branches will arrive URL-encoded ("mf%2Falice%2F…"). */
-function refName(ref: string): string {
-  try { return decodeURIComponent(ref); } catch { return ref; }
-}
+import { decodeRef as refName, parseGithubPath, type GithubPath } from "../workspace/backends";
 
 /** The file's page on github.com, or the repository at that branch when there is no file. */
 export function githubWebUrl({ owner, repo, ref, path }: GithubPath): string {
@@ -20,7 +15,13 @@ export function windowTitle(name: string, path: string | null): string {
   return `${name}${where} — markdown-flow`;
 }
 
-/** What the toolbar pill and the status bar say about a GitHub file. Read-only until proposals exist. */
+/** Whether a ref is one of the app's proposal branches ("mf/<login>/…"). */
+export const isProposalRef = (ref: string) => refName(ref).startsWith("mf/");
+
+/**
+ * What the toolbar pill and the status bar say about a GitHub file: "Draft" on a proposal's
+ * branch, "Viewing" anywhere else (saving from there starts a proposal).
+ */
 export function whereLabel(p: GithubPath): { state: string; repo: string; ref: string } {
-  return { state: "Read-only", repo: `${p.owner}/${p.repo}`, ref: refName(p.ref) };
+  return { state: isProposalRef(p.ref) ? "Draft" : "Viewing", repo: `${p.owner}/${p.repo}`, ref: refName(p.ref) };
 }

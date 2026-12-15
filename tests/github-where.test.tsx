@@ -62,10 +62,10 @@ describe("the toolbar pill", () => {
     expect(pill()).toBeNull();
   });
 
-  it("says read-only and which repository, with the full place on hover", async () => {
+  it("says viewing and which repository, with the full place on hover", async () => {
     await show("github://acme/docs@main/guides/plan.md");
-    expect(pill()!.textContent).toBe("Read-only · acme/docs");
-    expect(pill()!.title).toBe("Read-only · acme/docs (main) · guides/plan.md");
+    expect(pill()!.textContent).toBe("Viewing · acme/docs");
+    expect(pill()!.title).toBe("Viewing · acme/docs (main) · guides/plan.md");
   });
 
   it("opens a menu with the file's actions", async () => {
