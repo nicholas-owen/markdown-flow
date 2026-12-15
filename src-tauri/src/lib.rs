@@ -177,7 +177,15 @@ pub fn run() {
             github::github_device_poll,
             github::github_status,
             github::github_sign_out,
-            github::github_api_get
+            github::github_api_get,
+            // Writing: proposals on the user's own branches only (src/github/write.rs).
+            github::write::github_repo_access,
+            github::write::github_start_proposal,
+            github::write::github_save_proposal,
+            github::write::github_open_pull,
+            github::write::github_send_for_review,
+            github::write::github_proposal_status,
+            github::write::github_bring_in_latest
         ])
         .setup(|app| {
             // Before the page loads: reopen access to recently used folders (a limited list,

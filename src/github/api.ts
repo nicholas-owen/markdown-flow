@@ -21,9 +21,9 @@ export const devicePoll = (deviceCode: string) => call<PollResult>("github_devic
 export const githubStatus = () => call<GithubStatus>("github_status");
 export const githubSignOut = () => call<void>("github_sign_out");
 
-/** Why GitHub said no, as the Rust side sorts it (src-tauri/src/github.rs, error_kind), plus the page's own two. */
+/** Why GitHub said no, as the Rust side sorts it (src-tauri/src/github/mod.rs, error_kind), plus "offline". */
 export type GithubErrorKind =
-  | "sso" | "ip_blocked" | "rate_limited" | "not_found" | "forbidden" | "signed_out" | "server" | "other"
+  | "sso" | "ip_blocked" | "rate_limited" | "not_found" | "forbidden" | "signed_out" | "conflict" | "server" | "other"
   | "offline";
 
 /** A refusal from GitHub, with its kind and, for single sign-on, where to sign on. */
@@ -36,7 +36,7 @@ export class GithubError extends Error {
 
 interface ApiReply { status: number; body: string; kind?: string | null; sso_url?: string | null; sso_orgs?: string[] }
 
-const KINDS: GithubErrorKind[] = ["sso", "ip_blocked", "rate_limited", "not_found", "forbidden", "signed_out", "server", "other"];
+const KINDS: GithubErrorKind[] = ["sso", "ip_blocked", "rate_limited", "not_found", "forbidden", "signed_out", "conflict", "server", "other"];
 
 /** An https page on github.com itself, and nothing else (the Rust side checks this too). */
 export function isGithubPage(url: string): boolean {
@@ -57,6 +57,7 @@ export function explain(kind: GithubErrorKind, ghMessage: string | null): string
     case "not_found": return "Not found on GitHub. Check the name, and that the markdown-flow app is installed on this repository.";
     case "forbidden": return ghMessage ? `GitHub refused: ${ghMessage}` : "GitHub refused this request.";
     case "signed_out": return "Your GitHub sign-in has ended. Sign in again.";
+    case "conflict": return "Someone else changed the same part. Bring in their changes first.";
     case "server": return "GitHub is having trouble. Try again in a moment.";
     case "offline": return "Could not reach GitHub. Check your internet connection.";
     default: return ghMessage ?? "GitHub refused this request.";
