@@ -328,6 +328,78 @@ pub fn github_sign_out() {
 pub struct ApiReply {
     pub status: u16,
     pub body: String,
+    /// What kind of refusal this is, for the page to explain in plain words; None when it worked.
+    pub kind: Option<&'static str>,
+    /// Where to sign on to the organisation, from GitHub's `X-GitHub-SSO` header. Only ever a
+    /// github.com address: anything else is dropped here.
+    pub sso_url: Option<String>,
+    /// Organisations (by number) whose results GitHub left out until the user signs on to them.
+    pub sso_orgs: Vec<String>,
+}
+
+/// The start of every "couldn't reach GitHub" error, so the page can tell it apart.
+pub const OFFLINE: &str = "Could not reach GitHub";
+
+/// Reads GitHub's `X-GitHub-SSO` header: "required; url=https://github.com/orgs/acme/sso?…"
+/// when single sign-on is needed, or "partial-results; organizations=21955855,20582480" when a
+/// list left some organisations out.
+pub fn parse_sso(header: &str) -> (Option<String>, Vec<String>) {
+    let mut parts = header.split(';').map(str::trim);
+    match parts.next() {
+        Some("required") => {
+            let url = parts.find_map(|p| p.strip_prefix("url=")).map(str::trim).filter(|u| is_github_page(u)).map(String::from);
+            (url, Vec::new())
+        }
+        Some("partial-results") => {
+            let orgs = parts
+                .find_map(|p| p.strip_prefix("organizations="))
+                .map(|list| {
+                    list.split(',')
+                        .map(str::trim)
+                        .filter(|id| !id.is_empty() && id.len() <= 20 && id.bytes().all(|b| b.is_ascii_digit()))
+                        .map(String::from)
+                        .collect()
+                })
+                .unwrap_or_default();
+            (None, orgs)
+        }
+        _ => (None, Vec::new()),
+    }
+}
+
+/// An https page on github.com itself, with no user name or password tucked into it.
+pub fn is_github_page(u: &str) -> bool {
+    match reqwest::Url::parse(u) {
+        Ok(url) => url.scheme() == "https" && url.host_str() == Some("github.com") && url.username().is_empty() && url.password().is_none() && url.port().is_none(),
+        Err(_) => false,
+    }
+}
+
+/// Sorts a refusal into a kind the page can explain: single sign-on needed, an IP allow list,
+/// rate limits, not found (or the app not installed there), forbidden, signed out, or GitHub
+/// having trouble. None for an answer that worked.
+pub fn error_kind(status: u16, body: &str, sso_required: bool, out_of_requests: bool) -> Option<&'static str> {
+    if status < 400 {
+        return None;
+    }
+    let message = body.to_ascii_lowercase();
+    Some(if sso_required || message.contains("saml") || message.contains("single sign-on") {
+        "sso"
+    } else if message.contains("ip allow list") {
+        "ip_blocked"
+    } else if status == 429 || (status == 403 && (out_of_requests || message.contains("rate limit"))) {
+        "rate_limited"
+    } else if status == 401 {
+        "signed_out"
+    } else if status == 404 {
+        "not_found"
+    } else if status == 403 {
+        "forbidden"
+    } else if status >= 500 {
+        "server"
+    } else {
+        "other"
+    })
 }
 
 async fn get_once(path: &str, token: &str) -> Result<ApiReply, String> {
@@ -338,10 +410,16 @@ async fn get_once(path: &str, token: &str) -> Result<ApiReply, String> {
         .bearer_auth(token)
         .send()
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| format!("{OFFLINE} ({e})"))?;
     let status = res.status().as_u16();
+    let header = |name: &str| res.headers().get(name).and_then(|v| v.to_str().ok()).map(String::from);
+    let sso_header = header("x-github-sso");
+    let out_of_requests = header("x-ratelimit-remaining").as_deref() == Some("0");
+    let (sso_url, sso_orgs) = sso_header.as_deref().map(parse_sso).unwrap_or_default();
+    let sso_required = sso_header.as_deref().is_some_and(|h| h.trim_start().starts_with("required"));
     let body = read_body(res).await?;
-    Ok(ApiReply { status, body })
+    let kind = error_kind(status, &body, sso_required, out_of_requests);
+    Ok(ApiReply { status, body, kind, sso_url, sso_orgs })
 }
 
 async fn api_get(path: &str) -> Result<ApiReply, String> {
@@ -367,7 +445,46 @@ pub async fn github_api_get(path: String) -> Result<ApiReply, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{allowed_api_path, refresh_rejected};
+    use super::{allowed_api_path, error_kind, is_github_page, parse_sso, refresh_rejected};
+
+    #[test]
+    fn the_sign_on_header_is_read_and_only_github_links_kept() {
+        let (url, orgs) = parse_sso("required; url=https://github.com/orgs/acme/sso?authorization_request=abc");
+        assert_eq!(url.as_deref(), Some("https://github.com/orgs/acme/sso?authorization_request=abc"));
+        assert!(orgs.is_empty());
+        for bad in [
+            "required; url=https://evil.example/orgs/acme/sso",
+            "required; url=http://github.com/orgs/acme/sso",
+            "required; url=https://github.com@evil.example/x",
+            "required; url=https://user:pw@github.com/orgs/acme/sso",
+            "required; url=https://github.com:8443/orgs/acme/sso",
+            "required; url=javascript:alert(1)",
+            "required",
+        ] {
+            assert_eq!(parse_sso(bad).0, None, "{bad}");
+        }
+        assert_eq!(parse_sso("partial-results; organizations=21955855,20582480").1, vec!["21955855", "20582480"]);
+        assert_eq!(parse_sso("partial-results; organizations=12,abc,,9999999999999999999999").1, vec!["12"]);
+        assert_eq!(parse_sso("something-else"), (None, vec![]));
+        assert!(is_github_page("https://github.com/orgs/acme/sso"));
+        assert!(!is_github_page("https://api.github.com/orgs/acme/sso"));
+    }
+
+    #[test]
+    fn refusals_are_sorted_into_kinds() {
+        assert_eq!(error_kind(200, "{}", false, false), None);
+        assert_eq!(error_kind(403, "{}", true, false), Some("sso"));
+        assert_eq!(error_kind(403, r#"{"message":"Resource protected by organization SAML enforcement."}"#, false, false), Some("sso"));
+        assert_eq!(error_kind(403, r#"{"message":"Although you appear to have the correct authorization credentials, the `acme` organization has an IP allow list enabled"}"#, false, false), Some("ip_blocked"));
+        assert_eq!(error_kind(403, "{}", false, true), Some("rate_limited"));
+        assert_eq!(error_kind(403, r#"{"message":"API rate limit exceeded"}"#, false, false), Some("rate_limited"));
+        assert_eq!(error_kind(429, "{}", false, false), Some("rate_limited"));
+        assert_eq!(error_kind(401, "{}", false, false), Some("signed_out"));
+        assert_eq!(error_kind(404, "{}", false, false), Some("not_found"));
+        assert_eq!(error_kind(403, r#"{"message":"Resource not accessible by integration"}"#, false, false), Some("forbidden"));
+        assert_eq!(error_kind(502, "", false, false), Some("server"));
+        assert_eq!(error_kind(422, "{}", false, false), Some("other"));
+    }
 
     #[test]
     fn the_requests_the_app_makes_are_allowed() {
