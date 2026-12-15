@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { boxName, c4Relations, colourType, getC4BoxStyle, getC4LinkStyle, labelInside, setC4BoxStyle, setC4LinkStyle } from "../src/editor/mermaidColour";
 import { setNodeStyle } from "../src/editor/mermaidStyle";
-import { fillEntityRows } from "../src/export/renderDiagram";
+import { fillEntityRows, themedC4Relations, visibleSankeyLinks } from "../src/export/renderDiagram";
 import { DIAGRAM_TYPES } from "../src/editor/diagramTypes";
 
 const C4 = `C4Context
@@ -48,6 +48,28 @@ describe("keeping coloured boxes readable", () => {
     expect(out.match(/fill:#1864ab !important/g)).toHaveLength(1);
     const plain = svg.replace(' style="fill:#1864ab"', "");
     expect(fillEntityRows(plain)).toBe(plain);
+  });
+});
+
+describe("readable on the dark theme", () => {
+  it("gives C4 connectors the theme's colours, keeping colours of their own", () => {
+    const svg = '<svg><line stroke="#444444"></line><path stroke="#444444"></path><text fill="#444444">Uses</text>'
+      + '<line stroke="#d9480f"></line><text fill="#d9480f">Own</text></svg>';
+    const dark = themedC4Relations(svg, true);
+    expect(dark).not.toContain("#444444");
+    expect(dark.match(/stroke="#9aa0bf"/g)).toHaveLength(2);
+    expect(dark).toContain('<text fill="#e8e9f2">Uses</text>');
+    expect(dark.match(/#d9480f/g)).toHaveLength(2);
+    expect(themedC4Relations(svg, false)).toContain('<text fill="#1a1b25">Uses</text>');
+    const plain = "<svg><line stroke=\"#d9480f\"></line></svg>";
+    expect(themedC4Relations(plain, true)).toBe(plain);
+  });
+
+  it("stops sankey flows blending into a dark background", () => {
+    const svg = '<svg><style>#d .link{fill:none;stroke-opacity:0.5;mix-blend-mode:multiply;}</style><g class="link" style="mix-blend-mode: multiply;"></g></svg>';
+    const out = visibleSankeyLinks(svg);
+    expect(out).not.toContain("multiply");
+    expect(out.match(/mix-blend-mode: normal/g)).toHaveLength(2);
   });
 });
 

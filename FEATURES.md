@@ -43,6 +43,8 @@ Shortcuts below are for Windows and Linux. On macOS use `Cmd` in place of `Ctrl`
 
 Diagrams are written as [Mermaid](https://mermaid.js.org) code in a ` ```mermaid ` block, and drawn in the Visual view. Press **Edit** on one to change its code.
 
+The [diagram gallery](https://github.com/nicholas-owen/markdown-flow/blob/main/DIAGRAMS.md) shows an example of every type, with the code that draws it.
+
 ### Inserting one
 
 Choose **Diagram** from the insert menu. A short row shows the common types and learns which you use most (kept on your computer). Open it up for all 26, or just type to find one.

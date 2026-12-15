@@ -191,6 +191,35 @@ export function readablePieText(svg: string): string {
   return box.innerHTML;
 }
 
+/** Mermaid's fixed colour for C4 connectors and their text, which no theme setting changes. */
+const C4_GREY = "#444444";
+
+/**
+ * C4 connectors and their labels are drawn in a fixed dark grey, unreadable on the dark theme.
+ * They get the theme's line and text colours. A colour set with UpdateRelStyle is kept.
+ */
+export function themedC4Relations(svg: string, dark: boolean): string {
+  const box = inertMarkup(svg);
+  const { lineColor, textColor } = baseColours(dark);
+  let changed = false;
+  for (const el of box.content.querySelectorAll("line, path")) {
+    if (el.getAttribute("stroke")?.toLowerCase() === C4_GREY) { el.setAttribute("stroke", lineColor); changed = true; }
+  }
+  for (const el of box.content.querySelectorAll("text")) {
+    if (el.getAttribute("fill")?.toLowerCase() === C4_GREY) { el.setAttribute("fill", textColor); changed = true; }
+  }
+  return changed ? box.innerHTML : svg;
+}
+
+/**
+ * Sankey flows are blended with "multiply", which darkens them into a near-black background.
+ * On the dark theme they are drawn as they are, still half see-through.
+ */
+export function visibleSankeyLinks(svg: string): string {
+  // Set both in Mermaid's style rule and on each flow; nothing else in a sankey uses it.
+  return svg.replace(/mix-blend-mode:\s*multiply/g, "mix-blend-mode: normal");
+}
+
 /**
  * Mermaid colours an entity's header and every other row, but leaves the rows between at the
  * theme colour, where the text colour chosen for the fill cannot be read. They get the fill too.
@@ -263,6 +292,9 @@ export async function renderMermaid(code: string, opts: DiagramOptions = {}): Pr
     // Only a pie with slice colours of its own: the app's colours suit its text already.
     const ownSlices = /%%\{[\s\S]*?\bpie\d+\b[\s\S]*?\}%%/.test(code) || Object.keys(own.themeVariables ?? {}).some((k) => /^pie\d+$/.test(k));
     if (/^\s*pie\b/m.test(code) && (ownSlices || ownTheme)) filled = readablePieText(filled);
+    // A theme the diagram names keeps Mermaid's own look.
+    if (!ownTheme && /^\s*C4\w*\b/m.test(code)) filled = themedC4Relations(filled, theme === "dark");
+    if (!ownTheme && theme === "dark" && /^\s*sankey/m.test(code)) filled = visibleSankeyLinks(filled);
     return !asHtml && /^\s*(stateDiagram|usecase)/m.test(code) ? centreLabels(filled) : filled;
   } finally {
     document.getElementById(id)?.remove();

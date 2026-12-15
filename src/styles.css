@@ -164,7 +164,8 @@ html[data-play="on"], html[data-play="on"] * { cursor: none !important; }
 .img-blocked .img-why { color: var(--text-muted); overflow-wrap: anywhere; }
 .img-blocked .img-show { font: inherit; font-size: 12.5px; padding: 2px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: inherit; cursor: pointer; }
 
-.label { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); font-weight: 600; }
+/* Not inside diagrams: Mermaid names its own text "label" too. */
+.label:not(svg *) { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); font-weight: 600; }
 
 /* Hover: an outline in the text colour (white in dark, near-black in light), the same 32px box
    as the + pill after the tabs: 22px logo + 4px gap + 1px line on each side. An outline does not
