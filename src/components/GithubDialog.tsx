@@ -1,11 +1,11 @@
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import GithubIcon from "./GithubIcon";
 import Picker from "./Picker";
-import { DeviceStart, deviceStart, devicePoll, githubGet, githubSignOut, githubStatus, GithubStatus } from "../github/api";
+import { DeviceStart, deviceStart, devicePoll, GithubError, githubGet, githubSignOut, githubStatus, GithubStatus } from "../github/api";
 import { forgetRepo } from "../github/backend";
 import { formatGithubPath } from "../workspace/backends";
 import { openExternal } from "../workspace/fs";
-import { RepoInfo, listBranches, listRepos } from "../github/repos";
+import { Access, OrgProblem, listAccess, listBranches, signOnPage } from "../github/repos";
 
 interface Props {
   onClose: () => void;
@@ -32,8 +32,13 @@ export default function GithubDialog({ onClose, onOpen }: Props) {
   const [repoText, setRepoText] = useState("");
   const [branch, setBranch] = useState("");
   const [error, setError] = useState<string | null>(null);
+  /** Where to sign on, when opening a repository failed for want of single sign-on. */
+  const [errorSignOn, setErrorSignOn] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [repos, setRepos] = useState<RepoInfo[] | null>(null);
+  const [access, setAccess] = useState<Access | null>(null);
+  const repos = access?.repos ?? null;
+  /** How many times the list was fetched again with "Try again"; after one, signing in again is offered too. */
+  const [tries, setTries] = useState(0);
   const [branches, setBranches] = useState<string[] | null>(null);
   const [repoError, setRepoError] = useState<string | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
@@ -56,12 +61,12 @@ export default function GithubDialog({ onClose, onOpen }: Props) {
   const signedIn = phase.k === "in";
   useEffect(() => {
     if (!signedIn) return;
-    setRepos(null);
+    setAccess(null);
     setRepoError(null);
-    listRepos()
-      .then((r) => { if (!alive.current) return; setRepos(r); setRepoText((t) => t || (r[0]?.full_name ?? "")); })
+    listAccess()
+      .then((a) => { if (!alive.current) return; setAccess(a); setRepoText((t) => t || (a.repos[0]?.full_name ?? "")); })
       .catch((e) => { if (alive.current) setRepoError(e instanceof Error ? e.message : String(e)); });
-  }, [signedIn]);
+  }, [signedIn, tries]);
 
   // While a code is showing, ask GitHub at its pace whether it has been approved.
   const code = phase.k === "code" ? phase.start : null;
@@ -118,12 +123,17 @@ export default function GithubDialog({ onClose, onOpen }: Props) {
   }, [repoKey]);
 
   const signOut = async () => { await githubSignOut(); setPhase({ k: "out" }); };
+  /** Signs in afresh, so a sign-on made since the last sign-in counts. */
+  const signInAgain = async () => { await githubSignOut(); setAccess(null); await signIn(); };
+  const tryAgain = () => { setError(null); setErrorSignOn(null); setTries((n) => n + 1); };
+  const visit = (url: string) => openExternal(url).catch((e) => setError(`Could not open the browser (${String(e)}).`));
 
   const openRepo = async (e: FormEvent) => {
     e.preventDefault();
     const r = parseRepo(repoText);
     if (!r) { setError("Type the repository as owner/name, for example nicholas-owen/markdown-flow."); return; }
     setError(null);
+    setErrorSignOn(null);
     setBusy(true);
     try {
       const info = await githubGet<{ default_branch: string }>(`/repos/${r.owner}/${r.repo}`);
@@ -133,6 +143,7 @@ export default function GithubDialog({ onClose, onOpen }: Props) {
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      if (err instanceof GithubError && err.kind === "sso") setErrorSignOn(err.ssoUrl ?? signOnPage(r.owner));
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -159,6 +170,7 @@ export default function GithubDialog({ onClose, onOpen }: Props) {
         {phase.k === "out" && (
           <>
             <p className="muted">Sign in on github.com to open your repositories here. markdown-flow never sees your password.</p>
+            <p className="muted small">If your repositories belong to an organisation that uses single sign-on, sign on to it in your browser first.</p>
             {phase.error && <p className="gh-error" role="alert">{phase.error}</p>}
             <button type="button" className="btn primary" onClick={() => void signIn()} disabled={busy}>Sign in with GitHub</button>
           </>
@@ -197,14 +209,66 @@ export default function GithubDialog({ onClose, onOpen }: Props) {
               empty="Default"
             />
             {repoError && <p className="gh-error" role="alert">Could not list your repositories: {repoError}</p>}
+            {access && access.installations === 0 && (
+              <p className="muted small">
+                markdown-flow isn't installed on any of your repositories yet. Install the markdown-flow app on GitHub for the repositories you want to open, then try again.
+              </p>
+            )}
+            {access && access.problems.length > 0 && (
+              <ul className="gh-orgs" aria-label="Organisations that could not be listed">
+                {access.problems.map((p, i) => (
+                  <OrgRow key={`${p.login ?? "?"}-${i}`} problem={p} retried={tries > 0} onVisit={visit} onTryAgain={tryAgain} onSignInAgain={() => void signInAgain()} />
+                ))}
+              </ul>
+            )}
             {error && <p className="gh-error" role="alert">{error}</p>}
+            {errorSignOn && (
+              <div className="gh-actions">
+                <button type="button" className="btn" onClick={() => visit(errorSignOn)}>Sign on</button>
+                <button type="button" className="btn" onClick={tryAgain}>Try again</button>
+              </div>
+            )}
             <div className="gh-actions">
               <button type="submit" className="btn primary" disabled={busy || !repoText.trim()}>{busy ? "Opening…" : "Open"}</button>
               <button type="button" className="btn" onClick={() => void signOut()}>Sign out</button>
+              {access?.appSlug && (
+                <button type="button" className="btn" onClick={() => visit(`https://github.com/apps/${access.appSlug}/installations/new`)}>Add repositories…</button>
+              )}
             </div>
           </form>
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * An organisation whose repositories could not be listed. For single sign-on: sign on in the
+ * browser, then try again; if that is not enough (the sign-in predates the sign-on), sign in again.
+ */
+function OrgRow({ problem, retried, onVisit, onTryAgain, onSignInAgain }: {
+  problem: OrgProblem;
+  retried: boolean;
+  onVisit: (url: string) => void;
+  onTryAgain: () => void;
+  onSignInAgain: () => void;
+}) {
+  const name = problem.login ?? "An organisation";
+  const title = problem.kind === "sso" ? (problem.login ? `${name} needs you to sign on` : problem.message)
+    : problem.kind === "ip_blocked" ? `${name} only accepts connections from certain networks`
+    : `Could not list ${problem.login ?? "an organisation"}'s repositories`;
+  const detail = problem.kind === "sso" ? (problem.login ? "It uses single sign-on. Sign on in your browser, then try again." : "Sign on to it on github.com, then try again.")
+    : problem.kind === "ip_blocked" ? "Try your organisation's VPN, or connect from its network, then try again."
+    : problem.message;
+  return (
+    <li className="gh-org">
+      <span className="gh-org-title"><span className="gh-tag">{problem.kind === "sso" ? "Needs sign-on" : problem.kind === "ip_blocked" ? "Network" : "Not listed"}</span>{title}</span>
+      <span className="muted small">{detail}</span>
+      <span className="gh-actions">
+        {problem.signOnUrl && <button type="button" className="btn" onClick={() => onVisit(problem.signOnUrl as string)}>Sign on{problem.login ? ` to ${problem.login}` : ""}</button>}
+        <button type="button" className="btn" onClick={onTryAgain}>Try again</button>
+        {problem.kind === "sso" && retried && <button type="button" className="btn" onClick={onSignInAgain}>Sign in to GitHub again</button>}
+      </span>
+    </li>
   );
 }
