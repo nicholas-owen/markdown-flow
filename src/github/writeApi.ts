@@ -65,6 +65,10 @@ export const findPull = (owner: string, repo: string, branch: string) =>
 export const bringInLatest = (owner: string, repo: string, branch: string, from: string) =>
   run<BroughtIn>("github_bring_in_latest", { owner, repo, branch, from });
 
+/** Sends a proposal for review: Rust asks the user, then sets the title and text, marks it ready and asks reviewers. */
+export const sendForReview = (owner: string, repo: string, number: number, title: string, body: string, reviewers: string[]) =>
+  run<void>("github_send_for_review", { owner, repo, number, title, body, reviewers });
+
 export const repoAccess = (owner: string, repo: string) => run<RepoAccess>("github_repo_access", { owner, repo });
 
 export const startProposal = (owner: string, repo: string, baseOid: string, title: string) =>

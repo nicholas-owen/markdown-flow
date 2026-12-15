@@ -12,6 +12,10 @@ interface Props {
   onBringIn?: () => void;
   /** Moves this tab onto another version of the file: the main version, for a finished proposal. */
   onSwitchTo?: (path: string) => void;
+  /** Opens the Send for review dialog. */
+  onSendForReview?: () => void;
+  /** Opens the Changes view. */
+  onShowChanges?: () => void;
   onSaveCopy: () => void;
   onOpenLink: (url: string) => void;
   onCopied: (ok: boolean) => void;
@@ -54,7 +58,7 @@ function explain(state: string, behindBy: number): string {
   }
 }
 
-export default function WherePill({ path, view = null, onBringIn, onSwitchTo, onSaveCopy, onOpenLink, onCopied, onOtherRepo }: Props) {
+export default function WherePill({ path, view = null, onBringIn, onSwitchTo, onSendForReview, onShowChanges, onSaveCopy, onOpenLink, onCopied, onOtherRepo }: Props) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -128,7 +132,9 @@ export default function WherePill({ path, view = null, onBringIn, onSwitchTo, on
             <span className="muted small">{explain(state, mine?.behindBy ?? 0)}</span>
           </div>
           <div className="menu-sep" role="separator" />
+          {state === "Draft" && mine?.number && onSendForReview && <button type="button" className="menu-item" onClick={go(onSendForReview)}>Send for review…</button>}
           {state === "Main changed" && onBringIn && <button type="button" className="menu-item" onClick={go(onBringIn)}>Bring in latest</button>}
+          {(state === "Draft" || state === "In review" || state === "Main changed") && mine && onShowChanges && <button type="button" className="menu-item" onClick={go(onShowChanges)}>Changes</button>}
           {(state === "Published" || state === "Closed") && mainPath && onSwitchTo && <button type="button" className="menu-item" onClick={go(() => onSwitchTo(mainPath))}>Switch to the main version</button>}
           {mine?.number && mine.url && <button type="button" className="menu-item" onClick={go(() => onOpenLink(mine.url))}>Open pull request #{mine.number}</button>}
           <button type="button" className="menu-item" onClick={go(onSaveCopy)}>Save a copy…</button>

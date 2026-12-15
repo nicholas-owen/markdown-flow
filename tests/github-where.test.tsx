@@ -100,6 +100,15 @@ describe("the toolbar pill", () => {
     }
   });
 
+  it("offers Send for review and Changes for a draft", async () => {
+    const view = { branch: "mf/alice/trip-0001", base: "main", state: "draft" as const, title: "Update Trip", number: 44, url: "https://github.com/acme/docs/pull/44", behindBy: 0 };
+    const p = await show("github://acme/docs@mf%2Falice%2Ftrip-0001/plan.md", { view, onSendForReview: vi.fn(), onShowChanges: vi.fn() });
+    await act(async () => { pill()!.click(); });
+    expect(Array.from(host.querySelectorAll(".menu-item")).map((b) => b.textContent).slice(0, 3)).toEqual(["Send for review…", "Changes", "Open pull request #44"]);
+    await act(async () => { item("Send for review…").click(); });
+    expect(p.onSendForReview).toHaveBeenCalled();
+  });
+
   it("opens a menu with the file's actions", async () => {
     const p = await show("github://acme/docs@main/plan.md");
     await act(async () => { pill()!.click(); });

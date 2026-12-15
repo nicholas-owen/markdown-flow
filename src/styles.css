@@ -542,6 +542,26 @@ html[data-focus="on"] .fx-canvas, html[data-focus="on"] .block-hl { display: non
 .gh-field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .gh-actions { display: flex; gap: 8px; margin-top: 4px; }
 .gh-error { color: var(--danger, #be123c); }
+.gh-actions.end { justify-content: flex-end; }
+.gh-field textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; font: 13px/1.5 var(--font-mono); color: var(--text); background: var(--surface-sunken); border: 1px solid var(--border); border-radius: var(--radius-control); resize: vertical; min-height: 120px; }
+.gh-field textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.link-btn { padding: 0; border: 0; background: none; font: inherit; color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.link-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
+/* Send for review, and the Changes view: wider than the GitHub dialog. */
+.rdlg { width: min(560px, 100%); }
+.cdlg { width: min(900px, 100%); }
+.chg-file { margin: 0 0 16px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.chg-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0; padding: 8px 12px; font-size: 13px; background: var(--surface-sunken); border-bottom: 1px solid var(--border); }
+.chg-path { font-family: var(--font-mono); font-weight: 600; overflow-wrap: anywhere; }
+.chg-lines { margin: 0; padding: 6px 0; max-height: 50vh; overflow: auto; font: 12.5px/1.55 var(--font-mono); }
+.chg-lines > span { display: block; padding: 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chg-mark { display: inline-block; width: 1.4em; color: var(--text-muted); user-select: none; }
+.chg-add { background: color-mix(in srgb, var(--success) 14%, transparent); }
+.chg-add .chg-mark { color: var(--success); }
+.chg-del { background: color-mix(in srgb, #e11d48 13%, transparent); }
+.chg-del .chg-mark { color: #e11d48; }
+:root[data-theme="dark"] .chg-del .chg-mark { color: #ff8da1; }
+.chg-gap { color: var(--text-muted); font-style: italic; padding-top: 2px !important; padding-bottom: 2px !important; background: var(--surface-sunken); }
 /* Organisations whose repositories could not be listed (single sign-on, network limits) */
 .gh-orgs { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .gh-org { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-sunken); }
