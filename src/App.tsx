@@ -133,7 +133,7 @@ export default function App() {
     { id: "edit.note", title: "Add note", group: "Edit", keys: "Mod+Alt+M", run: () => findTarget()?.addNote() },
     {
       id: "export.pdf", title: "Export as PDF", group: "Export", keys: "Mod+Shift+E",
-      run: async () => { await exportPdf(active); say("Choose “Save as PDF” in the print dialog."); },
+      run: async () => { await exportPdf(active); say(isMac() ? "Choose PDF, then “Save as PDF”, in the print dialog." : "Choose “Save as PDF” in the print dialog."); },
     },
     {
       id: "export.html", title: "Export as HTML", group: "Export",
