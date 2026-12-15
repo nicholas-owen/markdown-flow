@@ -11,6 +11,9 @@ use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::async_runtime::Mutex;
 
+pub mod rules;
+pub mod write;
+
 /// The public client ID of the markdown-flow GitHub App (Settings > Developer settings >
 /// GitHub Apps, with "Enable Device Flow" ticked). A client ID is not a secret.
 const CLIENT_ID: &str = "Iv23liqugKaBUPocAKdg";
@@ -53,6 +56,32 @@ fn clear() {
     if let Ok(e) = entry() {
         let _ = e.delete_credential();
     }
+    remember_login(None);
+}
+
+/// The signed-in user's GitHub name, learnt from `/user`. Write commands need it to name and
+/// check the user's own branches, and must not take it from the page.
+static LOGIN: OnceLock<std::sync::Mutex<Option<String>>> = OnceLock::new();
+
+fn remember_login(login: Option<String>) {
+    let cell = LOGIN.get_or_init(|| std::sync::Mutex::new(None));
+    *cell.lock().unwrap_or_else(|e| e.into_inner()) = login;
+}
+
+/// The signed-in user's name: remembered, or asked of GitHub.
+pub(crate) async fn login() -> Result<String, String> {
+    if let Some(l) = LOGIN.get().and_then(|c| c.lock().ok().and_then(|g| g.clone())) {
+        return Ok(l);
+    }
+    let r = send(reqwest::Method::GET, "/user", None).await?;
+    let login = (r.status == 200)
+        .then(|| serde_json::from_str::<serde_json::Value>(&r.body).ok())
+        .flatten()
+        .and_then(|v| v.get("login").and_then(|l| l.as_str().map(String::from)))
+        .filter(|l| rules::valid_owner(l))
+        .ok_or("Not signed in to GitHub")?;
+    remember_login(Some(login.clone()));
+    Ok(login)
 }
 
 /// One HTTPS client for every GitHub call: connections are reused, every request has a time
@@ -280,6 +309,7 @@ pub async fn github_device_poll(device_code: String) -> Result<PollResult, Strin
     .await?;
     if let Some(t) = tokens_from(&reply) {
         save(&t)?;
+        remember_login(None); // perhaps another account: learn it afresh
         return Ok(PollResult { status: "done", interval: None });
     }
     let status = match reply.error.as_deref() {
@@ -311,7 +341,9 @@ pub async fn github_status() -> GithubStatus {
         Ok(r) if r.status == 200 => {
             let login = serde_json::from_str::<serde_json::Value>(&r.body)
                 .ok()
-                .and_then(|v| v.get("login").and_then(|l| l.as_str().map(String::from)));
+                .and_then(|v| v.get("login").and_then(|l| l.as_str().map(String::from)))
+                .filter(|l| rules::valid_owner(l));
+            remember_login(login.clone());
             GithubStatus { configured: true, signed_in: true, login }
         }
         _ => GithubStatus { configured: true, signed_in: false, login: None },
@@ -391,6 +423,8 @@ pub fn error_kind(status: u16, body: &str, sso_required: bool, out_of_requests: 
         "rate_limited"
     } else if status == 401 {
         "signed_out"
+    } else if status == 409 {
+        "conflict"
     } else if status == 404 {
         "not_found"
     } else if status == 403 {
@@ -402,15 +436,16 @@ pub fn error_kind(status: u16, body: &str, sso_required: bool, out_of_requests: 
     })
 }
 
-async fn get_once(path: &str, token: &str) -> Result<ApiReply, String> {
-    let res = client()?
-        .get(format!("{API}{path}"))
+async fn request_once(method: &reqwest::Method, path: &str, body: Option<&serde_json::Value>, token: &str) -> Result<ApiReply, String> {
+    let mut req = client()?
+        .request(method.clone(), format!("{API}{path}"))
         .header("Accept", "application/vnd.github+json")
         .header("X-GitHub-Api-Version", API_VERSION)
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|e| format!("{OFFLINE} ({e})"))?;
+        .bearer_auth(token);
+    if let Some(b) = body {
+        req = req.json(b);
+    }
+    let res = req.send().await.map_err(|e| format!("{OFFLINE} ({e})"))?;
     let status = res.status().as_u16();
     let header = |name: &str| res.headers().get(name).and_then(|v| v.to_str().ok()).map(String::from);
     let sso_header = header("x-github-sso");
@@ -422,19 +457,26 @@ async fn get_once(path: &str, token: &str) -> Result<ApiReply, String> {
     Ok(ApiReply { status, body, kind, sso_url, sso_orgs })
 }
 
-async fn api_get(path: &str) -> Result<ApiReply, String> {
-    // Only the requests the app makes, on api.github.com: the page names a path, never a host.
-    if !allowed_api_path(path) {
-        return Err("Not a GitHub request markdown-flow makes".into());
-    }
+/// One request to api.github.com with the stored token, tried once more with a fresh token if
+/// GitHub says the first has run out. Only Rust calls this, with paths it built itself from
+/// checked parts (write.rs); the page's own requests go through `api_get` and its allow-list.
+pub(crate) async fn send(method: reqwest::Method, path: &str, body: Option<serde_json::Value>) -> Result<ApiReply, String> {
     let token = access_token().await?;
-    let first = get_once(path, &token).await?;
+    let first = request_once(&method, path, body.as_ref(), &token).await?;
     if first.status != 401 {
         return Ok(first);
     }
     // The token was rejected early (for example revoked or already rotated): try once more.
     let fresh = token_after_401(&token).await?;
-    get_once(path, &fresh).await
+    request_once(&method, path, body.as_ref(), &fresh).await
+}
+
+async fn api_get(path: &str) -> Result<ApiReply, String> {
+    // Only the requests the app makes, on api.github.com: the page names a path, never a host.
+    if !allowed_api_path(path) {
+        return Err("Not a GitHub request markdown-flow makes".into());
+    }
+    send(reqwest::Method::GET, path, None).await
 }
 
 /// A read-only GET against api.github.com with the stored token attached.
@@ -481,6 +523,7 @@ mod tests {
         assert_eq!(error_kind(429, "{}", false, false), Some("rate_limited"));
         assert_eq!(error_kind(401, "{}", false, false), Some("signed_out"));
         assert_eq!(error_kind(404, "{}", false, false), Some("not_found"));
+        assert_eq!(error_kind(409, r#"{"message":"Merge conflict"}"#, false, false), Some("conflict"));
         assert_eq!(error_kind(403, r#"{"message":"Resource not accessible by integration"}"#, false, false), Some("forbidden"));
         assert_eq!(error_kind(502, "", false, false), Some("server"));
         assert_eq!(error_kind(422, "{}", false, false), Some("other"));

@@ -100,9 +100,51 @@ describe("what the page may ask the back end to do", () => {
   });
 
   it("checks every GitHub request against the list of the ones the app makes", () => {
-    const gh = read("src-tauri/src/github.rs");
+    const gh = read("src-tauri/src/github/mod.rs");
     expect(gh).toMatch(/if !allowed_api_path\(path\)/);
     expect(gh).toContain(".https_only(true)");
     expect(gh).toMatch(/\.timeout\(/);
+  });
+});
+
+describe("what the page may ask of GitHub", () => {
+  const lib = read("src-tauri/src/lib.rs");
+  const write = read("src-tauri/src/github/write.rs");
+
+  it("has named commands only, and no general request door", () => {
+    const registered = [...lib.matchAll(/github::(?:write::)?(github_\w+)/g)].map((m) => m[1]).sort();
+    expect(registered).toEqual([
+      "github_api_get",
+      "github_bring_in_latest",
+      "github_device_poll",
+      "github_device_start",
+      "github_open_pull",
+      "github_proposal_status",
+      "github_repo_access",
+      "github_save_proposal",
+      "github_send_for_review",
+      "github_sign_out",
+      "github_start_proposal",
+      "github_status",
+    ]);
+  });
+
+  it("checks the branch is the user's own before every write to one", () => {
+    for (const cmd of ["github_save_proposal", "github_open_pull", "github_bring_in_latest"]) {
+      const body = write.slice(write.indexOf(`pub async fn ${cmd}`));
+      const end = body.indexOf("\n}\n");
+      expect(body.slice(0, end), cmd).toMatch(/own\(&branch, &login\(\)\.await\?\)\?/);
+    }
+  });
+
+  it("asks the user, in a native dialog, before starting a proposal or sending it for review", () => {
+    for (const cmd of ["github_start_proposal", "github_send_for_review"]) {
+      const body = write.slice(write.indexOf(`pub async fn ${cmd}`));
+      expect(body.slice(0, body.indexOf("\n}\n")), cmd).toContain("confirm(&app,");
+    }
+  });
+
+  it("sends only GraphQL written in the app", () => {
+    expect([...write.matchAll(/graphql\(([A-Z_]+),/g)].map((m) => m[1]).sort()).toEqual(["CREATE_COMMIT", "READY_FOR_REVIEW"]);
   });
 });
