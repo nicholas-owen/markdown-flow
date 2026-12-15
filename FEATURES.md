@@ -157,9 +157,52 @@ Pictures are put into the exported page itself, so it opens without an internet 
 
 ## GitHub repositories
 
+New to GitHub, or setting it up for a team? Read the step-by-step [GitHub guide](https://github.com/nicholas-owen/markdown-flow/blob/main/GITHUB-GUIDE.md).
+
 In the desktop app, choose **GitHub** in the M menu to sign in and open a repository without cloning it. Sign-in is GitHub's own device login, so markdown-flow never sees your password, and the token is kept in your operating system's credential store. The app can only reach the repositories you install it on.
 
-Repositories open **read-only** for now: you can browse, search and read them. Saving a changed file offers to keep a copy on your computer.
+### Proposing changes
+
+Saving a file from a repository never changes the version everyone reads. The first save asks you to **start a proposal**: markdown-flow makes a branch of your own (`mf/<your GitHub name>/…`), saves your change there, and opens a draft pull request. Later saves add to the same proposal, from any file in that repository. A file your proposal has changed opens from the proposal.
+
+GitHub files are only saved when you press **Save**: Autosave writes files on your computer only.
+
+If you can read a repository but not change it, or it is archived, saving says why and offers to keep a copy on your computer instead.
+
+### Where you are
+
+When the file in front comes from GitHub, a pill in the toolbar says where it is. Click it for that state's actions.
+
+| Pill | Means |
+|---|---|
+| **Viewing** (grey) | The main version. Saving starts a proposal. |
+| **Draft** (accent) | Your proposal, not yet sent. **Send for review…** and **Changes** are in its menu. |
+| **In review** (green) | Sent for review, or marked ready on GitHub. Saving adds to it. |
+| **Main changed** (amber) | The main version has newer changes your proposal doesn't. **Bring in latest** adds them. |
+| **Published** (grey) | Merged into the main version. |
+| **Closed** (grey) | Closed without merging. **Switch to the main version**, or keep working: saving starts a new proposal. |
+
+The pill keeps itself up to date when you come back to the app. The same actions are in the command palette (`Ctrl+P`), under GitHub.
+
+### Sending for review
+
+**Send for review…** opens a dialog where the pull request's title and description are yours to write. The description starts with a summary the app works out itself of which sections of each note changed, such as: plan.md, updated “Day two”, added “Budget”. Nothing is sent to an AI. If you have Copilot on GitHub, open the pull request to have it write a summary there. You can ask reviewers by their GitHub names; each must have access to the repository.
+
+**Changes** shows what your proposal changes, line by line, compared with the main version.
+
+### When someone else changes a file
+
+- **A file you haven't changed** reloads, and the status bar says so.
+- **A file with unsaved edits** keeps them, and a bar asks which version to keep: **Load theirs** or **Keep mine**. Keep mine saves yours on top, and both stay in the proposal's history.
+- **Main changed:** **Bring in latest** merges the main version's newer changes into your proposal. If you both changed the same lines, nothing is changed, and you can bring them together on GitHub.
+
+Nothing you save ever replaces someone else's work without asking.
+
+### Limits
+
+- **Files:** notes (`.md`, `.markdown`, `.mdx`, `.txt`) and pictures (PNG, JPEG, GIF, WebP, AVIF). SVG files, and anything in a folder or file whose name starts with `.git` (such as `.github`), are never written.
+- **Sizes:** 10 MB per file, 25 MB and 100 files per save.
+- **Not yet:** proposals through your own copy (a fork) of a repository you can only read, and merging in the app.
 
 ## Appearance and settings
 
@@ -170,7 +213,7 @@ Repositories open **read-only** for now: you can browse, search and read them. S
 
 ## Privacy and updates
 
-Your documents stay on your computer, and the app loads nothing from the web on its own. It contacts GitHub to check for new versions, which you can turn off, and to list and read files if you sign in to open a repository.
+Your documents stay on your computer, and the app loads nothing from the web on its own. It contacts GitHub to check for new versions, which you can turn off, and, if you sign in to open a repository, to read its files and save your proposals.
 
 ### Pictures from the web
 

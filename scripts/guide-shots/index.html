@@ -1,0 +1,120 @@
+<!doctype html>
+<!--
+  Screenshots for GITHUB-GUIDE.md. Not part of the app: it runs the real app in the dev server
+  with GitHub faked (a sample team handbook), opens one screen, and is captured by
+  scripts/guide-shots/capture.mjs. Nothing here talks to GitHub.
+  Try one by hand: npm run dev, then http://localhost:1420/scripts/guide-shots/?shot=draft-menu
+-->
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <title>markdown-flow</title>
+    <script>
+      (function () {
+        var shot = new URLSearchParams(location.search).get("shot") || "viewing";
+        var OWNER = "riverside-team", REPO = "team-handbook", LOGIN = "sam-lee";
+        var BRANCH = "mf/sam-lee/update-onboarding-3f9a";
+        var MAIN = "a".repeat(40), PROP = "b".repeat(40), MAIN2 = "c".repeat(40), PROP2 = "d".repeat(40);
+        var readme = "# Team handbook\n\nEverything a new starter needs, kept up to date by the whole team.\n\n- [Onboarding](onboarding.md)\n- [Holidays](holidays.md)\n- [Expenses](expenses.md)\n";
+        var onboarding = "# Onboarding\n\nWelcome to the team! This page walks you through your first weeks.\n\n## First day\n\n- Collect your laptop from the office manager.\n- Join the team chat and say hello.\n\n## First week\n\n- Meet your buddy for coffee.\n- Read the [holiday policy](holidays.md).\n\n## Useful contacts\n\n| Who | For |\n|---|---|\n| Office manager | Desks, keys, post |\n| IT help desk | Laptops and accounts |\n";
+        var onboarding2 = onboarding
+          .replace("- Join the team chat and say hello.", "- Join the team chat and say hello.\n- Set up your GitHub account (see the GitHub guide).")
+          .replace("## Useful contacts", "## First month\n\n- Book a check-in with your manager.\n- Pick a page of this handbook to improve.\n\n## Useful contacts");
+        var holidays = "# Holidays\n\n## Booking time off\n\nAsk your manager at least two weeks ahead, then add it to the team calendar.\n\n## Bank holidays\n\nThe office is closed on bank holidays.\n";
+        var expenses = "# Expenses\n\nKeep your receipts, and claim within 30 days.\n";
+        var files = {};
+        files[MAIN] = { "README.md": readme, "onboarding.md": onboarding, "holidays.md": holidays, "expenses.md": expenses };
+        files[MAIN2] = Object.assign({}, files[MAIN], { "holidays.md": holidays.replace("two weeks", "three weeks") });
+        files[PROP] = Object.assign({}, files[MAIN], { "onboarding.md": onboarding2 });
+        files[PROP2] = Object.assign({}, files[MAIN], { "onboarding.md": onboarding2.replace("Pick a page", "Choose a page") });
+
+        var onProposal = !/^(viewing|viewing-menu|signin|code|repos)$/.test(shot);
+        var mainHead = shot === "main-changed" ? MAIN2 : MAIN;
+        var propHead = PROP;
+        // conflict: someone saves again on GitHub after the app opened the file (actions.js calls __moveHead).
+        window.__moveHead = function () { propHead = PROP2; };
+        var pull = {
+          "draft-menu": ["open", true, 0], send: ["open", true, 0], changes: ["open", true, 0], conflict: ["open", true, 0], palette: ["open", true, 0],
+          review: ["open", false, 0], "main-changed": ["open", false, 2], published: ["merged", false, 0], closed: ["closed", true, 0],
+        }[shot] || ["open", true, 0];
+
+        try {
+          localStorage.clear();
+          var theme = new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light";
+          localStorage.setItem("mf-theme", theme);
+          document.documentElement.dataset.theme = theme;
+          var enc = encodeURIComponent(BRANCH);
+          var path = onProposal ? "github://" + OWNER + "/" + REPO + "@" + enc + "/onboarding.md" : "github://" + OWNER + "/" + REPO + "@main/onboarding.md";
+          var folder = onProposal ? "github://" + OWNER + "/" + REPO + "@" + enc : "github://" + OWNER + "/" + REPO + "@main";
+          var tab = { path: path, name: "onboarding.md" };
+          if (shot === "conflict") tab.draft = onboarding2.replace("Book a check-in", "Book a 30-minute check-in");
+          var session = { tabs: /^(signin|code|repos)$/.test(shot) ? [] : [tab], active: 0, folder: /^(signin|code|repos)$/.test(shot) ? null : folder };
+          localStorage.setItem("mf-session", JSON.stringify(session));
+          if (onProposal) {
+            var p = {}; p[OWNER + "/" + REPO] = { owner: OWNER, repo: REPO, base: "main", baseOid: MAIN, branch: BRANCH, headOid: PROP, number: 12,
+              url: "https://github.com/" + OWNER + "/" + REPO + "/pull/12", title: "Update Onboarding", files: ["onboarding.md"], openedAsDraft: true,
+              sent: shot === "review" || shot === "main-changed" ? true : undefined };
+            localStorage.setItem("mf-proposals", JSON.stringify(p));
+          }
+        } catch (e) { console.error(e); }
+
+        var blobs = {};
+        function sha(t) { var h = 7; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; var s = h.toString(16); return ("e" + s + "0".repeat(40)).slice(0, 40); }
+        function b64(t) { return btoa(unescape(encodeURIComponent(t))); }
+        function ok(body) { return { status: 200, body: JSON.stringify(body), kind: null, sso_url: null, sso_orgs: [] }; }
+        function head(b) { return b === "main" ? mainHead : b === BRANCH ? propHead : null; }
+        function api(p) {
+          var m;
+          if (p === "/user") return ok({ login: LOGIN });
+          if (p.indexOf("/user/installations?") === 0) return ok({ installations: [{ id: 1, app_slug: "markdown-flow", account: { login: OWNER, id: 5, type: "Organization" } }] });
+          if (/^\/user\/installations\/1\/repositories/.test(p)) return ok({ repositories: [
+            { full_name: OWNER + "/" + REPO, private: true, default_branch: "main", pushed_at: "2026-12-14T10:00:00Z", description: "Our team handbook" },
+            { full_name: OWNER + "/meeting-notes", private: true, default_branch: "main", pushed_at: "2026-12-10T10:00:00Z", description: null },
+            { full_name: OWNER + "/project-plans", private: false, default_branch: "main", pushed_at: "2026-12-01T10:00:00Z", description: null } ] });
+          if ((m = /^\/repos\/[^/]+\/[^/]+$/.exec(p))) return ok({ default_branch: "main", full_name: OWNER + "/" + REPO, private: true });
+          if (/\/branches\?/.test(p)) return ok([{ name: "main" }]);
+          if ((m = /\/branches\/([^/?]+)$/.exec(p))) { var h = head(decodeURIComponent(m[1])); return h ? ok({ name: decodeURIComponent(m[1]), commit: { sha: h } }) : { status: 404, body: "{}", kind: "not_found", sso_orgs: [] }; }
+          if ((m = /\/git\/trees\/([^/?]+)/.exec(p))) {
+            var key = m[1].length === 40 ? m[1] : head(decodeURIComponent(m[1]));
+            var f = files[key] || {};
+            return ok({ sha: key, truncated: false, tree: Object.keys(f).map(function (k) { var s = sha(f[k]); blobs[s] = f[k]; return { path: k, type: "blob", mode: "100644", sha: s, size: f[k].length }; }) });
+          }
+          if ((m = /\/git\/blobs\/(\w+)$/.exec(p))) return ok({ sha: m[1], encoding: "base64", content: b64(blobs[m[1]] || "") });
+          return { status: 404, body: "{}", kind: "not_found", sso_orgs: [] };
+        }
+        var never = new Promise(function () {});
+        window.__TAURI_INTERNALS__ = {
+          metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
+          transformCallback: function () { return Math.floor(Math.random() * 1e9); },
+          unregisterCallback: function () {},
+          convertFileSrc: function (s) { return s; },
+          invoke: function (cmd, args) {
+            switch (cmd) {
+              case "github_api_get": return Promise.resolve(api(args.path));
+              case "github_status": return Promise.resolve({ configured: true, signed_in: !/^(signin|code)$/.test(shot), login: LOGIN });
+              case "github_device_start": return Promise.resolve({ device_code: "x", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 });
+              case "github_device_poll": return never;
+              case "github_repo_access": return Promise.resolve({ default_branch: "main", route: "branch", reason: null });
+              case "github_find_pull": return Promise.resolve(12);
+              case "github_proposal_status": return Promise.resolve({ state: pull[0], draft: pull[1], head_oid: propHead, base: "main", behind_by: pull[2], ahead_by: 1, url: "https://github.com/" + OWNER + "/" + REPO + "/pull/12" });
+              case "remembered_access": case "launch_files": return Promise.resolve([]);
+              case "plugin:event|listen": return Promise.resolve(1);
+              case "plugin:app|version": return Promise.resolve("0.7.0");
+              default: return Promise.resolve(null);
+            }
+          },
+        };
+        window.__shot = shot;
+      })();
+    </script>
+    <style>
+      /* No animated background, caret or focus ring in the pictures. */
+      * { caret-color: transparent !important; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="./actions.js"></script>
+  </body>
+</html>
