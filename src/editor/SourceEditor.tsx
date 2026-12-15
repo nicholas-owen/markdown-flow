@@ -24,6 +24,7 @@ import { tags as t } from "@lezer/highlight";
 import { languages } from "@codemirror/language-data";
 import type { PaneApi } from "./scrollSync";
 import { findNear, outward, plainWithMap, type LineTarget, type SelItem } from "./selectionMirror";
+import { onZoomChange } from "./textZoom";
 
 // Text mirrored from a selection made in the visual pane.
 const setMirror = StateEffect.define<{ from: number; to: number }[]>();
@@ -58,10 +59,11 @@ const lineMarkField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
-// All colours come from the design tokens, so light/dark switch with no extra work.
+// All colours come from the design tokens, so light/dark switch with no extra work. Text and
+// line height follow the text zoom (--z, see textZoom.ts).
 const theme = EditorView.theme({
-  "&": { height: "100%", backgroundColor: "transparent", color: "var(--text)", fontSize: "13px" },
-  ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "24px", overflow: "auto", position: "relative", isolation: "isolate" },
+  "&": { height: "100%", backgroundColor: "transparent", color: "var(--text)", fontSize: "calc(13px * var(--z, 1))" },
+  ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "calc(24px * var(--z, 1))", overflow: "auto", position: "relative", isolation: "isolate" },
   ".cm-content": { padding: "16px 0", caretColor: "var(--accent)" },
   ".cm-gutters": { backgroundColor: "transparent", color: "var(--text-muted)", border: "none" },
   ".cm-lineNumbers .cm-gutterElement": { padding: "0 14px 0 8px" },
@@ -143,6 +145,17 @@ export default function SourceEditor({ value, onChange, registerApi }: Props) {
     });
     view.current = v;
     const unregisterFind = registerFindTarget(sourceFindTarget(v));
+
+    // When the text zoom changes, the line at the top stays at the top. CodeMirror measures the
+    // new line height on its next frame, and scrolls there once it has.
+    const unregisterZoom = onZoomChange(() => {
+      const box = v.scrollDOM.getBoundingClientRect();
+      const pos = v.scrollDOM.scrollTop > 0 ? v.posAtCoords({ x: v.contentDOM.getBoundingClientRect().left + 1, y: box.top + 1 }, false) : null;
+      return () => {
+        v.requestMeasure();
+        if (pos !== null) v.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "start", yMargin: 0 }) });
+      };
+    });
 
     // Top-level Markdown blocks (heading, paragraph, list, table, ...) as source ranges.
     const blocks = () => {
@@ -245,6 +258,7 @@ export default function SourceEditor({ value, onChange, registerApi }: Props) {
     return () => {
       registerApi?.(null);
       unregisterFind();
+      unregisterZoom();
       v.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

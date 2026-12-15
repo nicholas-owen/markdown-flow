@@ -42,6 +42,7 @@ import BlasterField from "./fx/BlasterField";
 import { usePlay, type PlayKeys } from "./fx/usePlay";
 import { FX_MODES, useFx } from "./fx/useFx";
 import { DIAGRAM_LAYOUTS, useDiagramLayout } from "./editor/diagramLayout";
+import { ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN, useTextZoom, wheelStepper, zoomKey } from "./editor/textZoom";
 import { Command } from "./commands/registry";
 import { formatKeys, isMac, matches } from "./commands/keys";
 import FindBar from "./find/FindBar";
@@ -63,6 +64,7 @@ export default function App() {
   const { mode, setMode } = useTheme();
   const fx = useFx();
   const diagrams = useDiagramLayout();
+  const { zoom, setZoom, zoomBy } = useTextZoom();
   const ws = useWorkspace();
   const { active, docs } = ws;
   const remoteActive = !!active.path && isRemotePath(active.path);
@@ -191,6 +193,10 @@ export default function App() {
     { id: "view.backlinks", title: "Toggle backlinks", group: "View", run: () => { setBackOpen((o) => !o); setSidebar(true); } },
     { id: "view.notes", title: "Toggle notes list", group: "View", run: () => { setNotesOpen((o) => !o); setSidebar(true); } },
     { id: "view.outline", title: "Toggle outline", group: "View", run: () => { setOutline((o) => !o); setSidebar(true); } },
+    // The editors' text only; the interface stays the same size. See textZoom.ts.
+    { id: "view.zoomIn", title: "Zoom in", group: "View", keys: "Mod+=", match: (e) => zoomKey(e) === "in", run: () => zoomBy(1) },
+    { id: "view.zoomOut", title: "Zoom out", group: "View", keys: "Mod+-", match: (e) => zoomKey(e) === "out", run: () => zoomBy(-1) },
+    { id: "view.zoomReset", title: "Reset zoom", group: "View", keys: "Mod+0", match: (e) => zoomKey(e) === "reset", run: () => setZoom(ZOOM_DEFAULT) },
     { id: "nav.quickOpen", title: "Go to file…", group: "Navigate", keys: "Mod+P", run: () => setPalette("") },
     { id: "nav.heading", title: "Go to heading…", group: "Navigate", run: () => setPalette("#") },
     { id: "nav.search", title: "Search in folder", group: "Navigate", keys: "Mod+Shift+F", run: showSearch },
@@ -222,7 +228,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       for (const c of commandsRef.current) {
-        if (c.keys && c.enabled !== false && (matches(e, c.keys) || (c.alsoKeys && matches(e, c.alsoKeys)))) {
+        if (c.keys && c.enabled !== false && (c.match ? c.match(e) : matches(e, c.keys) || (c.alsoKeys && matches(e, c.alsoKeys)))) {
           e.preventDefault(); // even when ignored, so the web view's own action does not run
           if (!shortcutAllowed(c.id, keyContext(e.target))) return;
           const box = pendingDiagramText(e.target);
@@ -240,6 +246,34 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // Ctrl and the mouse wheel, or a touchpad pinch, over the document zooms its text. The web
+  // view must never zoom the page itself, so the wheel is held back everywhere else too.
+  useEffect(() => {
+    const step = wheelStepper();
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const t = e.target instanceof Element ? e.target : null;
+      if (!t?.closest("[data-pane], .focus-shell") || t.closest(".scrim")) return;
+      const dir = step(e.deltaY, e.deltaMode);
+      if (dir) zoomBy(dir);
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    return () => window.removeEventListener("wheel", onWheel);
+  }, [zoomBy]);
+
+  // The level shows for a moment when it changes, and stays in the status bar until reset.
+  const [zoomShown, setZoomShown] = useState(false);
+  const zoomBefore = useRef(zoom);
+  useEffect(() => {
+    if (zoomBefore.current === zoom) return;
+    zoomBefore.current = zoom;
+    setZoomShown(true);
+    const t = window.setTimeout(() => setZoomShown(false), 1500);
+    return () => window.clearTimeout(t);
+  }, [zoom]);
+  const zoomEdge = zoom === ZOOM_MAX ? " (largest)" : zoom === ZOOM_MIN ? " (smallest)" : "";
 
   // The bar belongs to the editor it opened on: another document or view closes it.
   useEffect(() => { setFind(null); }, [active.id, view, focus]);
@@ -321,6 +355,7 @@ export default function App() {
     <ParticleField mode={play || fx.mode === "sumi" || fx.mode === "blaster" ? "off" : fx.mode} />
     <SumiField enabled={fx.mode === "sumi" && !play} />
     <BlasterField enabled={(play || fx.mode === "blaster") && !focus} game={play} keys={playKeys} />
+    {focus && zoomShown && <div className="zoom-float" role="status">Zoom {zoom}%{zoomEdge}</div>}
     {find && <FindBar target={find.target} replacing={find.replacing} nonce={find.nonce} onClose={() => setFind(null)} />}
     {focus ? (
       <FocusMode text={fm.body} onExit={() => setFocus(false)}>
@@ -538,6 +573,19 @@ export default function App() {
         {ws.dirtyCount > 1 && <span>{ws.dirtyCount} documents unsaved</span>}
         {message && <span className="notice" role="status">{message}</span>}
         <span className="grow" />
+        <span className="zoom-live" role="status">
+          {(zoom !== ZOOM_DEFAULT || zoomShown) && (
+            <button
+              type="button"
+              className={"zoom-pill" + (zoomShown ? " flash" : "")}
+              onClick={() => setZoom(ZOOM_DEFAULT)}
+              disabled={zoom === ZOOM_DEFAULT}
+              title={zoom === ZOOM_DEFAULT ? "Text zoom" : `Text zoom. Click to reset (${formatKeys("Mod+0")})`}
+            >
+              Zoom {zoom}%{zoomEdge}
+            </button>
+          )}
+        </span>
         <span>UTF-8</span>
         <span>Markdown</span>
       </footer>
@@ -555,6 +603,8 @@ export default function App() {
         onClearRecovery={ws.clearRecovery}
         layout={diagrams.layout}
         onLayout={diagrams.setLayout}
+        zoom={zoom}
+        onZoom={setZoom}
         updater={updater}
         shortcuts={commands.filter((c) => c.keys).map((c) => ({ id: c.id, title: c.title, group: c.group, keys: c.keys as string, alsoKeys: c.alsoKeys }))}
       />
