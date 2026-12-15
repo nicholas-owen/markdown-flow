@@ -69,7 +69,9 @@ All of these are in **Settings → Privacy** (the purple **M** at the top left, 
 
 ### GitHub repositories (desktop app)
 
-Choose **GitHub** in the M menu, or **Open GitHub Repo** in the toolbar, to sign in and open a repository without cloning it. Sign-in is GitHub's own device login: you approve a short code on github.com, and markdown-flow never sees your password. The sign-in token is kept in your operating system's credential store, and the app can only reach the repositories you install it on. Repositories open **read-only** for now: you can browse, search and read them, and saving a changed file offers to keep a copy on your computer instead. While signed in, the app contacts `api.github.com` to list and read the files you open.
+**New to GitHub?** The [GitHub guide](GITHUB-GUIDE.md) walks a team through setting up from scratch and working together, step by step, with pictures.
+
+Choose **GitHub** in the M menu, or **Open GitHub Repo** in the toolbar, to sign in and open a repository without cloning it. Sign-in is GitHub's own device login: you approve a short code on github.com, and markdown-flow never sees your password. The sign-in token is kept in your operating system's credential store, and the app can only reach the repositories you install it on. Saving a file never changes the version everyone reads: the first save starts a **proposal**, a branch of your own (`mf/<your GitHub name>/…`) with a draft pull request, and later saves add to it. A pill in the toolbar shows where you are (Viewing, Draft, In review, Main changed, Published or Closed), and its menu has **Send for review…**, **Changes** and **Bring in latest**. Starting a proposal and sending it for review are confirmed in a system dialog. Nothing you save replaces someone else's work without asking. See [FEATURES.md](FEATURES.md#github-repositories) for the details and limits. While signed in, the app contacts `api.github.com` to read the files you open and save your proposals.
 
 ### Editing diagrams visually
 
