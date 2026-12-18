@@ -28,7 +28,7 @@ describe("the Visual editor while it is still loading", () => {
     const render = (value: string) => flushSync(() => root.render(createElement(VisualEditor, { value, onChange })));
 
     let arrived = false;
-    during.build = () => { arrived = true; render("<!-- a note --> New words\n"); };
+    during.build = () => { arrived = true; render("<!-- mf-note: a note --> New words\n"); };
     render("Old words\n");
     await new Promise((r) => setTimeout(r, 800));
 

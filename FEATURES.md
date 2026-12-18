@@ -104,7 +104,7 @@ Click a part of a diagram in the Visual view (a shape, connector, slice, bar, ta
 
 ## Notes
 
-Notes to yourself, stored as ordinary Markdown comments: `<!-- like this -->`.
+Notes to yourself, stored as Markdown comments marked as the app's own: `<!-- mf-note: like this -->`. Any other comment, such as `<!-- prettier-ignore -->` or `<!-- TOC -->`, is ordinary HTML. The app leaves it as written, never shows it as a note and never lists it.
 
 - **Add** one from the insert menu, from the toolbar over selected text, or with `Ctrl+Alt+M`.
 - **In Visual** each shows as a speech bubble. Click it to read, change or delete it.
@@ -112,6 +112,8 @@ Notes to yourself, stored as ordinary Markdown comments: `<!-- like this -->`.
 - **The Notes button** on the left rail lists every note in the document. Click one to jump to it and open it.
 
 Notes are left out of exports and the word count, and other Markdown viewers hide them. Anyone who opens the file itself can read them, so don't put anything private in one.
+
+Earlier versions wrote notes as plain comments, `<!-- like this -->`. Those now show as ordinary HTML. To make one a note again, add `mf-note:` after the `<!--`.
 
 ## Focus mode
 

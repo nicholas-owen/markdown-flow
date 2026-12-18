@@ -3,6 +3,9 @@ import { syntaxTree } from "@codemirror/language";
 import { RangeSetBuilder } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate } from "@codemirror/view";
 
+/** A comment, finished or still being typed, that is a note rather than ordinary HTML. */
+const NOTE_START = /^<!--\s*mf-note:/;
+
 const mark = Decoration.mark({ class: "cm-note" });
 
 function decorate(view: EditorView): DecorationSet {
@@ -16,9 +19,9 @@ function decorate(view: EditorView): DecorationSet {
         // A comment inside code is part of the code.
         if (node.name === "FencedCode" || node.name === "CodeBlock") return false;
         if ((node.name === "Comment" || node.name === "CommentBlock") && node.from > done) {
-          // A line starting with a comment is one node to its end: tint only the comments.
+          // A line starting with a comment is one node to its end: tint only the notes.
           for (const m of view.state.sliceDoc(node.from, node.to).matchAll(/<!--[\s\S]*?(?:-->|$)/g)) {
-            builder.add(node.from + m.index, node.from + m.index + m[0].length, mark);
+            if (NOTE_START.test(m[0])) builder.add(node.from + m.index, node.from + m.index + m[0].length, mark);
           }
           done = node.to;
           return false;

@@ -90,7 +90,7 @@ Colours and themes set in a diagram's own front matter (`config:` then `themeVar
 
 ### Notes
 
-**Right-click** in either editor and choose **Note** (or use the note button on the toolbar over selected text in Visual) to leave a note to yourself. In the Visual view it shows as a small speech bubble: click it to read, change or delete it. A note is an ordinary Markdown comment, `<!-- like this -->`, so other viewers hide it, PDF and HTML exports leave it out, and it is not counted in the word count. Anyone who opens the file itself can still read it.
+**Right-click** in either editor and choose **Note** (or use the note button on the toolbar over selected text in Visual) to leave a note to yourself. In the Visual view it shows as a small speech bubble: click it to read, change or delete it. A note is a Markdown comment marked as the app's own, `<!-- mf-note: like this -->`, so other viewers hide it, PDF and HTML exports leave it out, and it is not counted in the word count. Anyone who opens the file itself can still read it. Other comments in a file, such as `<!-- prettier-ignore -->`, are left alone and never treated as notes.
 
 `Ctrl+Alt+M` (`Cmd+Option+M` on macOS) adds a note at the cursor. The **Notes** button on the left rail lists every note in the document; click one to jump to it and, in the Visual view, open it. In Source, notes are lightly tinted.
 
