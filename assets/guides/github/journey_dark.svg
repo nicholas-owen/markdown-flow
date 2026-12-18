@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-labelledby="t d" font-family="Inter, Segoe UI, system-ui, -apple-system, sans-serif">
+  <title id="t">How a change travels, from the main version back into the main version</title>
+  <desc id="d">Four steps from top to bottom. Viewing, the main version everyone reads. Step 1: edit a file, press Save and choose Start proposal. Draft, your proposal; each save adds to it. Step 2: Send for review. In review; reviewers read and comment on GitHub, and saving still adds to it. Step 3: a reviewer approves and merges it on GitHub. Published; your change is in the main version. On the side: if the pill says Main changed, choose Bring in latest. If a proposal is closed without merging, switch to the main version or keep working, which starts a new proposal.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#b0b5c8"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="800" height="600" rx="16" fill="#15161c"/>
+
+  <!-- Main column -->
+  <g font-size="15">
+    <rect x="40" y="28" width="380" height="76" rx="14" fill="#1f2029" stroke="#5c6178" stroke-width="2"/>
+    <text x="64" y="60" font-weight="700" fill="#e6e8f0">Viewing · the main version</text>
+    <text x="64" y="84" fill="#b0b5c8" font-size="13.5">What everyone reads. It never changes when you save.</text>
+
+    <rect x="40" y="176" width="380" height="76" rx="14" fill="#24244a" stroke="#7c78ff" stroke-width="2"/>
+    <text x="64" y="208" font-weight="700" fill="#cfcdff">Draft · your proposal</text>
+    <text x="64" y="232" fill="#cfcdff" font-size="13.5">Your own copy. Every Save adds to it.</text>
+
+    <rect x="40" y="324" width="380" height="76" rx="14" fill="#13291d" stroke="#4ade80" stroke-width="2"/>
+    <text x="64" y="356" font-weight="700" fill="#9af0b9">In review</text>
+    <text x="64" y="380" fill="#9af0b9" font-size="13.5">Reviewers read and comment. Saving still adds to it.</text>
+
+    <rect x="40" y="472" width="380" height="76" rx="14" fill="#1f2029" stroke="#5c6178" stroke-width="2"/>
+    <text x="64" y="504" font-weight="700" fill="#e6e8f0">Published</text>
+    <text x="64" y="528" fill="#b0b5c8" font-size="13.5">Your change is now part of the main version.</text>
+  </g>
+
+  <!-- Steps -->
+  <g stroke="#b0b5c8" stroke-width="2" fill="none" marker-end="url(#a)">
+    <line x1="110" y1="106" x2="110" y2="172"/>
+    <line x1="110" y1="254" x2="110" y2="320"/>
+    <line x1="110" y1="402" x2="110" y2="468"/>
+  </g>
+  <g font-size="13.5" fill="#e6e8f0">
+    <circle cx="140" cy="139" r="12" fill="#5048e5"/><text x="140" y="144" text-anchor="middle" fill="#fff" font-weight="700" font-size="13">1</text>
+    <text x="162" y="144">Edit a file, press <tspan font-weight="700">Save</tspan>, <tspan font-weight="700">Start proposal</tspan></text>
+    <circle cx="140" cy="287" r="12" fill="#5048e5"/><text x="140" y="292" text-anchor="middle" fill="#fff" font-weight="700" font-size="13">2</text>
+    <text x="162" y="292"><tspan font-weight="700">Send for review…</tspan> from the pill</text>
+    <circle cx="140" cy="435" r="12" fill="#5048e5"/><text x="140" y="440" text-anchor="middle" fill="#fff" font-weight="700" font-size="13">3</text>
+    <text x="162" y="440">A reviewer approves and merges it on GitHub</text>
+  </g>
+
+  <!-- Side notes -->
+  <g font-size="13.5">
+    <rect x="468" y="176" width="296" height="104" rx="14" fill="#2b200d" stroke="#fbbf24" stroke-width="2" stroke-dasharray="6 5"/>
+    <text x="490" y="206" font-weight="700" fill="#fcd77a">Main changed?</text>
+    <text x="490" y="230" fill="#fcd77a">Others' work reached the main version.</text>
+    <text x="490" y="250" fill="#fcd77a">Choose <tspan font-weight="700">Bring in latest</tspan> to add it</text>
+    <text x="490" y="270" fill="#fcd77a">to your proposal.</text>
+
+    <rect x="468" y="324" width="296" height="104" rx="14" fill="#1f2029" stroke="#5c6178" stroke-width="2" stroke-dasharray="6 5"/>
+    <text x="490" y="354" font-weight="700" fill="#e6e8f0">Closed without merging?</text>
+    <text x="490" y="378" fill="#b0b5c8"><tspan font-weight="700">Switch to the main version</tspan>,</text>
+    <text x="490" y="398" fill="#b0b5c8">or keep working: your next Save</text>
+    <text x="490" y="418" fill="#b0b5c8">starts a new proposal.</text>
+  </g>
+  <g stroke="#5c6178" stroke-width="2" fill="none" stroke-dasharray="4 4">
+    <line x1="422" y1="228" x2="466" y2="228"/>
+    <line x1="422" y1="362" x2="466" y2="362"/>
+  </g>
+</svg>
