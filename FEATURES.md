@@ -113,7 +113,7 @@ Notes to yourself, stored as Markdown comments marked as the app's own: `<!-- mf
 
 Notes are left out of exports and the word count, and other Markdown viewers hide them. Anyone who opens the file itself can read them, so don't put anything private in one.
 
-Earlier versions wrote notes as plain comments, `<!-- like this -->`. Those now show as ordinary HTML. To make one a note again, add `mf-note:` after the `<!--`.
+Versions before 0.8.0 wrote notes as plain comments, `<!-- like this -->`. Those now show as ordinary HTML. To make one a note again, add `mf-note:` after the `<!--`.
 
 ## Focus mode
 
