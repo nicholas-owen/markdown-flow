@@ -2,6 +2,7 @@
 import { ensureSyntaxTree } from "@codemirror/language";
 import type { EditorView } from "@codemirror/view";
 import { DiagramType, FLOWCHART } from "./diagramTypes";
+import { EMPTY_NOTE, EMPTY_NOTE_CURSOR } from "./notes";
 import type { BlockInsert, Insert } from "./selectionFormat";
 
 /** The Markdown to write, and which part of it to leave selected. */
@@ -47,9 +48,9 @@ function insertSourceNote(view: EditorView, pos: number): void {
     while (at < doc.length && /[\p{L}\p{N}]/u.test(doc.sliceString(at, at + 1))) at++;
     lead = at > doc.lineAt(at).from && !/\s/.test(doc.sliceString(at - 1, at)) ? " " : "";
   }
-  const cursor = at + lead.length + "<!-- ".length;
+  const cursor = at + lead.length + EMPTY_NOTE_CURSOR;
   view.dispatch({
-    changes: { from: at, insert: `${lead}<!--  -->${tail}` },
+    changes: { from: at, insert: `${lead}${EMPTY_NOTE}${tail}` },
     selection: { anchor: cursor },
     scrollIntoView: true,
     userEvent: "input",

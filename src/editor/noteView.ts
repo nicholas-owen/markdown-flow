@@ -1,6 +1,7 @@
 /**
- * Notes in the Visual editor: each HTML comment shows as a small speech bubble. Clicking it
- * opens a box to read, change or delete the note.
+ * Notes in the Visual editor: each note (`<!-- mf-note: ... -->`) shows as a small speech
+ * bubble. Clicking it opens a box to read, change or delete the note. Other comments are
+ * ordinary HTML, and show as written.
  */
 import { htmlSchema } from "@milkdown/kit/preset/commonmark";
 import { $remark, $view } from "@milkdown/kit/utils";
@@ -8,7 +9,7 @@ import type { Node as PmNode } from "@milkdown/kit/prose/model";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView, NodeView } from "@milkdown/kit/prose/view";
 import { remarkNoteLines } from "./noteLines";
-import { isNote, noteHtml, noteText } from "./notes";
+import { EMPTY_NOTE, isNote, noteHtml, noteText } from "./notes";
 
 const BUBBLE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z"/></svg>';
 
@@ -133,7 +134,7 @@ export function insertNote(view: EditorView, pos?: number): void {
   const { state } = view;
   const html = state.schema.nodes.html;
   if (!html) return;
-  const note = html.create({ value: "<!--  -->" });
+  const note = html.create({ value: EMPTY_NOTE });
   let at = pos ?? state.selection.to;
   at = Math.max(0, Math.min(at, state.doc.content.size));
   let $at = state.doc.resolve(at);
@@ -158,7 +159,7 @@ export function insertNote(view: EditorView, pos?: number): void {
 /** Reads text written after a comment on the same line as ordinary text. */
 export const noteLines = $remark("noteLines", () => remarkNoteLines);
 
-/** Draws raw HTML as Milkdown does, except comments, which become the bubble. */
+/** Draws raw HTML as Milkdown does, except notes, which become the bubble. */
 export const noteView = $view(htmlSchema.node, () => (initial: PmNode, view: EditorView, getPos): NodeView => {
   const dom = document.createElement("span");
   const draw = (node: PmNode) => {

@@ -25,35 +25,42 @@ async function open(md: string) {
 describe("text after a comment on the same line", () => {
   it("is ordinary text in Visual, and the file is unchanged", async () => {
     for (const md of [
-      "<!-- looks off --> Not sure what we are doing.\n",
-      "<!-- a --> Some **bold** and a [link](x.md).\n",
-      "- <!-- a --> in a list\n",
-      "> <!-- a --> quoted\n",
-      "Before.\n\n<!-- a --> After. <!-- b -->\n",
+      "<!-- mf-note: looks off --> Not sure what we are doing.\n",
+      "<!-- mf-note: a --> Some **bold** and a [link](x.md).\n",
+      "- <!-- mf-note: a --> in a list\n",
+      "> <!-- mf-note: a --> quoted\n",
+      "Before.\n\n<!-- mf-note: a --> After. <!-- mf-note: b -->\n",
     ]) {
       const r = await open(md);
       expect(r.out, md).toBe(md);
       expect(r.notes, md).toBeGreaterThan(0);
       expect(r.text, md).not.toContain("<!--");
     }
-    expect((await open("<!-- a --> Some **bold**.\n")).bold).toBe(1);
+    expect((await open("<!-- mf-note: a --> Some **bold**.\n")).bold).toBe(1);
   });
 
   it("shows two comments together as two notes", async () => {
-    const r = await open("<!-- a --> <!-- b -->\n");
+    const r = await open("<!-- mf-note: a --> <!-- mf-note: b -->\n");
     expect(r.notes).toBe(2);
-    expect(r.out).toBe("<!-- a --> <!-- b -->\n");
+    expect(r.out).toBe("<!-- mf-note: a --> <!-- mf-note: b -->\n");
   });
 
   it("is kept in exports, without the note", async () => {
-    const html = await markdownToHtml("<!-- secret --> Not sure what we are doing.\n");
+    const html = await markdownToHtml("<!-- mf-note: secret --> Not sure what we are doing.\n");
     expect(html).toContain("Not sure what we are doing.</p>");
     expect(html).not.toContain("secret");
   });
 
-  it("leaves other HTML as it was", async () => {
-    const r = await open("<!-- a --><br>\n");
+  it("works the same after an ordinary comment, which stays as written", async () => {
+    const r = await open("<!-- prettier-ignore --> Not sure what we are doing.\n");
     expect(r.notes).toBe(0);
-    expect(r.out).toBe("<!-- a --><br>\n");
+    expect(r.text).toContain("Not sure what we are doing.");
+    expect(r.out).toBe("<!-- prettier-ignore --> Not sure what we are doing.\n");
+  });
+
+  it("leaves other HTML as it was", async () => {
+    const r = await open("<!-- mf-note: a --><br>\n");
+    expect(r.notes).toBe(0);
+    expect(r.out).toBe("<!-- mf-note: a --><br>\n");
   });
 });
