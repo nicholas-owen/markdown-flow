@@ -26,7 +26,7 @@ export function shortcutAllowed(id: string, context: KeyContext): boolean {
   if (ZOOM.has(id)) return true;
   if (context === "dialog") return false;
   if (context === "palette") return PALETTE.has(id);
-  if (context === "field") return !LAYOUT.has(id) && id !== "edit.note";
+  if (context === "field") return !LAYOUT.has(id) && id !== "edit.note" && id !== "edit.spelling";
   return true;
 }
 

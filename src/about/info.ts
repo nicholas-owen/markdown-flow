@@ -45,6 +45,8 @@ export const CREDITS: Credit[] = [
   { name: "KaTeX", what: "Maths rendering", licence: "MIT", short: "MIT", url: "https://katex.org" },
   { name: "Mermaid", what: "Diagrams", licence: "MIT", short: "MIT", url: "https://mermaid.js.org" },
   { name: "Vite", what: "Build tooling", licence: "MIT", short: "MIT", url: "https://vitejs.dev" },
+  { name: "Spellbook", what: "Spelling checker", licence: "Mozilla Public License 2.0", short: "MPL 2.0", url: "https://github.com/helix-editor/spellbook" },
+  { name: "SCOWL", what: "English dictionaries, copyright 2000-2018 Kevin Atkinson", licence: "MIT and BSD", short: "MIT / BSD", url: "http://wordlist.aspell.net" },
   { name: "Inter", what: "Interface typeface", licence: "SIL Open Font Licence 1.1", short: "OFL 1.1", url: "https://rsms.me/inter/" },
   { name: "Newsreader", what: "Focus mode typeface", licence: "SIL Open Font Licence 1.1", short: "OFL 1.1", url: "https://fonts.google.com/specimen/Newsreader" },
   { name: "Font Awesome Free", what: "Icons in diagrams", licence: "Creative Commons Attribution 4.0", short: "CC BY 4.0", url: "https://fontawesome.com" },

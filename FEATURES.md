@@ -33,7 +33,9 @@ Shortcuts below are for Windows and Linux. On macOS use `Cmd` in place of `Ctrl`
 
 **Floating toolbar (Visual).** Select text for headings, bold, italic, strikethrough, code, bulleted and numbered lists, quote and add note.
 
-**Insert menu.** Right-click in either editor, with nothing selected, to insert a table, diagram, code block, divider or note where you clicked. In Visual, the **+** beside an empty line offers the same. `Shift`+right-click gives the usual menu, with Paste and spelling.
+**Insert menu.** Right-click in either editor, with nothing selected, to insert a table, diagram, code block, divider or note where you clicked. In Visual, the **+** beside an empty line offers the same. `Shift`+right-click gives the usual menu, with Paste.
+
+**Spelling.** Misspelt words are underlined in both editors. Right-click one and open **Spelling** at the top of the menu, or press `Ctrl+.` (`Cmd+.` on macOS) with the cursor in it, for up to five corrections; choosing one is a single step to undo. **Add to dictionary** accepts the word from then on, and **Ignore** leaves it alone until the app closes. Code, web addresses, file names, `[[links]]`, maths, diagrams, comments, properties and words in capitals are not checked, and nor is the word you are still typing. British and American English come with the app and work offline: no text leaves your computer. In **Settings → Editor** you can change the language, turn spelling off, remove words you added, or choose **System** to use your system's own checker and languages in the Visual view (then `Shift`+right-click a word for its corrections).
 
 **Also supported:** GitHub-style tables and task lists, maths (`$E = mc^2$`; a price such as `$5` stays as typed), syntax-highlighted code blocks, Mermaid diagrams and pictures. Pictures saved beside a note show straight away; pictures from the web wait until you choose to show them (see [Privacy](#privacy-and-updates)).
 

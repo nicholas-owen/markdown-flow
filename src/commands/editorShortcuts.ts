@@ -48,6 +48,7 @@ export function editorShortcuts(mac = isMac()): ShortcutRow[] {
     ]),
     ...rows("Mouse", [
       ["Insert a table, diagram and more", "Right-click"],
+      ["Correct an underlined word", "Right-click"],
       ["The usual menu, with Paste", "Shift+Right-click"],
     ]),
     ...rows("Find bar, popups and focus", [

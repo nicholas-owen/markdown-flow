@@ -54,6 +54,11 @@ markdown-flow includes open-source components under their own licences (MIT,
 Apache-2.0, ISC and the SIL Open Font Licence, among others). They are credited
 in the About dialog, and each remains under its own licence.
 
+The English spelling dictionaries (src-tauri/dictionaries) come from SCOWL,
+Copyright 2000-2018 by Kevin Atkinson, with an affix file based on Geoff
+Kuenning's Ispell. Their full notices are beside them, and are installed with
+the app in its "licences" folder.
+
 
 YOUR DOCUMENTS
 --------------

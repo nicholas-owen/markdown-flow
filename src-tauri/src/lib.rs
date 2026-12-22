@@ -4,6 +4,7 @@ mod files;
 mod github;
 mod images;
 mod links;
+mod spelling;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -173,6 +174,11 @@ pub fn run() {
             images::fetch_image,
             images::read_image,
             links::open_link,
+            spelling::spell_check,
+            spelling::spell_suggest,
+            spelling::spell_words,
+            spelling::spell_add_word,
+            spelling::spell_remove_word,
             github::github_device_start,
             github::github_device_poll,
             github::github_status,

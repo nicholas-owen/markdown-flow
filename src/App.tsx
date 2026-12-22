@@ -29,6 +29,7 @@ import { bringIn, listedPath } from "./github/proposals";
 import { useProposalView } from "./github/useProposalView";
 import { openExternal, setWindowTitle } from "./workspace/fs";
 import ConfirmHost from "./components/ConfirmHost";
+import { openSpellingMenu, spellingOn } from "./spelling/spelling";
 import GithubDialog from "./components/GithubDialog";
 import SendForReview from "./components/SendForReview";
 import ChangesDialog from "./components/ChangesDialog";
@@ -178,6 +179,13 @@ export default function App() {
     // Cmd+H hides the app on macOS, so replace is Cmd+Option+F there.
     { id: "edit.replace", title: "Find and replace", group: "Edit", keys: isMac() ? "Mod+Alt+F" : "Mod+H", run: () => openFind(true) },
     { id: "edit.note", title: "Add note", group: "Edit", keys: "Mod+Alt+M", run: () => findTarget()?.addNote() },
+    {
+      id: "edit.spelling", title: "Correct spelling at the cursor", group: "Edit", keys: "Mod+.",
+      run: () => {
+        if (!spellingOn()) say("The app's spelling checker is off. Choose a language in Settings → Editor.");
+        else openSpellingMenu(findTarget()?.host(), () => say("No spelling mistake at the cursor."));
+      },
+    },
     {
       id: "export.pdf", title: "Export as PDF", group: "Export", keys: "Mod+Shift+E",
       run: async () => { await exportPdf(active); say(isMac() ? "Choose PDF, then “Save as PDF”, in the print dialog." : "Choose “Save as PDF” in the print dialog."); },
