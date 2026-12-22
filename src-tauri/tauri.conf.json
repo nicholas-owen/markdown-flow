@@ -44,6 +44,10 @@
     "active": true,
     "targets": "all",
     "createUpdaterArtifacts": true,
+    "resources": {
+      "dictionaries/en-GB.LICENSE.txt": "licences/dictionary-en-GB.txt",
+      "dictionaries/en-US.LICENSE.txt": "licences/dictionary-en-US.txt"
+    },
     "fileAssociations": [
       {
         "ext": ["md", "markdown"],

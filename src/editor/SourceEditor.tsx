@@ -18,6 +18,7 @@ import { formatKeymap } from "./sourceFormat";
 import { insertMarkdown } from "./sourceInsert";
 import InsertMenu from "./InsertMenu";
 import { noteTint } from "./sourceNotes";
+import { sourceHitAt, sourceSpelling, sourceWordAtCursor } from "../spelling/sourceSpelling";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, ensureSyntaxTree, syntaxHighlighting } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
@@ -136,6 +137,7 @@ export default function SourceEditor({ value, onChange, registerApi }: Props) {
           mirrorField,
           lineMarkField,
           noteTint,
+          sourceSpelling,
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current(u.state.doc.toString());
             if (u.selectionSet || u.docChanged || u.focusChanged) { emitSoon(); emitSelSoon(); }
@@ -286,6 +288,16 @@ export default function SourceEditor({ value, onChange, registerApi }: Props) {
           if (!v) return null;
           const pos = v.posAtCoords({ x, y }, false);
           return (what, diagram) => insertMarkdown(v, what, pos, diagram);
+        }}
+        spellingAt={(underline) => {
+          const v = view.current;
+          return v && sourceHitAt(v, v.posAtDOM(underline));
+        }}
+        spellingAtCursor={() => {
+          const v = view.current;
+          const hit = v && sourceWordAtCursor(v);
+          const box = hit && v.coordsAtPos(hit.from);
+          return hit && box ? { hit, x: box.left, y: box.bottom } : null;
         }}
       />
     </>

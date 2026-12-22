@@ -96,6 +96,15 @@ export const drafts = {
   clear: () => call<void>("drafts_clear"),
 };
 
+/** The spelling checker and the words the user has added (src-tauri/src/spelling.rs). */
+export const spellingCalls = {
+  check: (language: string, words: string[]) => call<string[]>("spell_check", { language, words }),
+  suggest: (language: string, word: string) => call<string[]>("spell_suggest", { language, word }),
+  words: () => call<string[]>("spell_words"),
+  add: (word: string) => call<string[]>("spell_add_word", { word }),
+  remove: (word: string) => call<string[]>("spell_remove_word", { word }),
+};
+
 /** A web picture the user asked to see, fetched by the back end, as a data: URL. */
 export const fetchImage = (url: string) => call<string>("fetch_image", { url });
 

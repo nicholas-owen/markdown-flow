@@ -7,6 +7,7 @@ import { editorShortcuts, type ShortcutRow } from "../commands/editorShortcuts";
 import { forgetAccess, isTauri, rememberedAccess, type RememberedAccess } from "../workspace/fs";
 import { exportsEmbedAllWebImages, setExportsEmbedAllWebImages } from "../export/exportDoc";
 import type { useUpdater } from "../updates/useUpdater";
+import { SPELLING_CHOICES, useSpelling } from "../spelling/spelling";
 
 export type SettingsSection = "editor" | "diagrams" | "privacy" | "updates" | "shortcuts";
 
@@ -53,6 +54,34 @@ const Row = ({ title, hint, children }: { title: string; hint?: string; children
     {children && <div className="sd-control">{children}</div>}
   </div>
 );
+
+/** Settings → Editor: the language to check spelling in, and the words the user has added. */
+function SpellingRows() {
+  const { choice, setChoice, available, added, removeWord } = useSpelling();
+  const [problem, setProblem] = useState(false);
+  if (!available) return <Row title="Spelling" hint="The spelling checker is in the desktop app." />;
+  return (
+    <>
+      <Row title="Spelling" hint={`Right-click an underlined word, or press ${formatKeys("Mod+.")} in it, for corrections. Checked on your computer.`}>
+        <div className="menu-seg sd-seg sd-seg-wide" role="radiogroup" aria-label="Spelling">
+          {SPELLING_CHOICES.map((c) => (
+            <button key={c.id} type="button" role="radio" aria-checked={choice === c.id} title={c.hint} onClick={() => setChoice(c.id)}>{c.label}</button>
+          ))}
+        </div>
+      </Row>
+      <Row title="Your words" hint={problem ? "The word could not be removed." : added.length ? "Words you added to the dictionary. Click one to remove it." : "Words you add to the dictionary are listed here."} />
+      {added.length > 0 && (
+        <ul className="sd-words">
+          {added.map((w) => (
+            <li key={w}>
+              <button type="button" aria-label={`Remove ${w}`} onClick={() => { setProblem(false); removeWord(w).catch(() => setProblem(true)); }}>{w}<span aria-hidden="true">×</span></button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
 
 /** Settings that are set once and left alone. Theme and background stay in the menu. */
 /** Settings → Privacy: recovery copies and remembered folder access. */
@@ -193,6 +222,7 @@ export default function SettingsDialog({ section, onSection, onClose, autosave, 
                   <button type="button" className="sd-zoom-reset" disabled={zoom === ZOOM_DEFAULT} onClick={() => onZoom(ZOOM_DEFAULT)}>Reset</button>
                 </div>
               </Row>
+              <SpellingRows />
             </>
           )}
 

@@ -99,6 +99,13 @@ describe("what the page may ask the back end to do", () => {
     expect(lib).toContain("drafts::expire_old");
   });
 
+  it("checks spelling with dictionaries inside the app, never over the network", () => {
+    const spelling = read("src-tauri/src/spelling.rs");
+    expect(spelling).toContain('include_str!("../dictionaries/en-GB.dic")');
+    expect(spelling).not.toMatch(/reqwest|https?:/);
+    for (const c of ["check", "suggest", "words", "add_word", "remove_word"]) expect(lib).toContain(`spelling::spell_${c},`);
+  });
+
   it("checks every GitHub request against the list of the ones the app makes", () => {
     const gh = read("src-tauri/src/github/mod.rs");
     expect(gh).toMatch(/if !allowed_api_path\(path\)/);

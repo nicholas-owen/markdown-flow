@@ -20,6 +20,7 @@ import InsertMenu from "./InsertMenu";
 import { insertBlock, insertPosAt } from "./selectionFormat";
 import { registerFindTarget } from "../find/find";
 import { visualFindPlugin, visualFindTarget } from "../find/visualFind";
+import { visualHitAt, visualSpellingPlugin, visualWordAtCursor } from "../spelling/visualSpelling";
 import { findNear, outward, type LineTarget, type SelItem } from "./selectionMirror";
 import { keepScrollPlace, onZoomChange } from "./textZoom";
 
@@ -40,6 +41,7 @@ interface Loaded {
 }
 
 const findInPage = $prose(visualFindPlugin);
+const spelling = $prose(visualSpellingPlugin);
 
 /** Smallest blocks of text: the "line" the cursor is on in the rendered page. */
 const LEAF = "p, h1, h2, h3, h4, h5, h6, pre, td, th, li";
@@ -162,6 +164,7 @@ export default function VisualEditor({ value, onChange, registerApi, links, docP
         .use(noteView)
         .use(imageView)
         .use(findInPage)
+        .use(spelling)
         .use(trailing) // always an empty paragraph after a final code block, so there is somewhere to click
         .use(listener);
       if (L.math) e = e.use(L.math);
@@ -413,6 +416,17 @@ export default function VisualEditor({ value, onChange, registerApi, links, docP
             if (what === "note") insertNote(v, pos);
             else { insertBlock(v, what, pos, diagram?.code); v.focus(); }
           };
+        }}
+        spellingAt={(underline) => {
+          const v = getView();
+          return v && visualHitAt(v, v.posAtDOM(underline, 0));
+        }}
+        spellingAtCursor={() => {
+          const v = getView();
+          const hit = v && visualWordAtCursor(v);
+          if (!v || !hit) return null;
+          const box = v.coordsAtPos(hit.from);
+          return { hit, x: box.left, y: box.bottom };
         }}
       />
     </>
