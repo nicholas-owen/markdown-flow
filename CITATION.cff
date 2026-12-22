@@ -15,8 +15,8 @@ repository-code: "https://github.com/nicholas-owen/markdown-flow"
 url: "https://github.com/nicholas-owen/markdown-flow"
 license: AGPL-3.0-only
 doi: 10.5281/zenodo.25104979
-version: 0.6.1
-date-released: "2026-12-15"
+version: 0.9.0
+date-released: "2026-12-22"
 keywords:
   - markdown
   - editor
