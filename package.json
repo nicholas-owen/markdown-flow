@@ -34,7 +34,7 @@
     "@iconify-json/fa6-regular": "^1.2.4",
     "@iconify-json/fa6-solid": "^1.2.4",
     "@lezer/highlight": "^1.2.5",
-    "@mermaid-js/layout-elk": "^1.0.2",
+    "@mermaid-js/layout-elk": "^13.0.0",
     "@milkdown/kit": "^7.25.0",
     "@tauri-apps/api": "^2.0.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
