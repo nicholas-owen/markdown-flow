@@ -79,7 +79,7 @@ jobs:
       # Prove it builds. No secrets are needed (or available to pull requests from forks), so
       # the update files are not signed.
       - name: Build only
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         with:
           args: ${{ matrix.args }} --config src-tauri/tauri.unsigned.conf.json
 
@@ -172,7 +172,7 @@ jobs:
       # why). The update files are signed with the key from the release environment.
       - name: Build and draft release
         id: tauri
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
