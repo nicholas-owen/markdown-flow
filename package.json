@@ -35,7 +35,7 @@
     "@iconify-json/fa6-solid": "^1.2.4",
     "@lezer/highlight": "^1.2.5",
     "@mermaid-js/layout-elk": "^1.0.2",
-    "@milkdown/kit": "^7.25.0",
+    "@milkdown/kit": "^7.26.1",
     "@tauri-apps/api": "^2.0.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-fs": "^2.8.0",
@@ -60,12 +60,12 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.0.0",
     "jsdom": "^31.3.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.0.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
     "vitest": "^5.0.0"
   },
   "overrides": {
